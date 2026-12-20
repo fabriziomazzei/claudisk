@@ -15,6 +15,24 @@
 /** @type {WhatsNewRelease[]} */
 export const WHATS_NEW = [
   {
+    version: "1.4.0",
+    date: "2026-12-20",
+    title: {
+      en: "A lighter vault",
+      it: "Un vault più leggero",
+    },
+    bullets: {
+      en: [
+        "New option: raw API JSON in _raw/, off by default. Nothing reads it back, and it was often the heaviest part of the vault",
+        "Code artifacts: .gitignore, .gitattributes and .gitmodules are saved as gitignore.txt and similar, so they no longer change what a Git repo containing the vault tracks",
+      ],
+      it: [
+        "Nuova opzione: JSON grezzo dell'API in _raw/, spenta di default. Nessuno lo rilegge, e spesso era la parte più pesante del vault",
+        "Artefatti di codice: .gitignore, .gitattributes e .gitmodules vengono salvati come gitignore.txt e simili, così non cambiano più cosa traccia un repo Git che contiene il vault",
+      ],
+    },
+  },
+  {
     version: "1.3.0",
     date: "2026-10-12",
     title: {

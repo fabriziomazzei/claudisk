@@ -2,7 +2,7 @@
 
 All notable changes to ClauDisk are documented here.
 
-## [Unreleased]
+## [1.4.0] - 2026-12-20
 
 ### Added
 - Settings: "Raw API JSON (_raw/ folder)", off by default. Nothing in ClauDisk reads `_raw/` back, and it was often the heaviest part of the vault (224 MB of 305 MB in a real vault). Existing `_raw/` folders are left untouched; delete them by hand if you don't need them.
