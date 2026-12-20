@@ -2,6 +2,14 @@
 
 All notable changes to ClauDisk are documented here.
 
+## [Unreleased]
+
+### Added
+- Settings: "Raw API JSON (_raw/ folder)", off by default. Nothing in ClauDisk reads `_raw/` back, and it was often the heaviest part of the vault (224 MB of 305 MB in a real vault). Existing `_raw/` folders are left untouched; delete them by hand if you don't need them.
+
+### Changed
+- Code artifacts: Git control files (`.gitignore`, `.gitattributes`, `.gitmodules`) are saved as `gitignore.txt` and similar. Under their real name they silently changed what a Git repo containing the vault would track.
+
 ## [1.3.0] - 2026-10-12
 
 ### Fixed

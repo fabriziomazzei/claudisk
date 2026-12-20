@@ -109,6 +109,7 @@ export async function runFullCapture(root, options = {}) {
     onlyProjectIds,
     skipProjectsByUpdatedAt: true,
     captureProjectFiles: settings.captureProjectFiles !== false,
+    saveRawJson: settings.saveRawJson === true,
     onLog,
     progress,
     pauseGate,
@@ -129,6 +130,7 @@ export async function runFullCapture(root, options = {}) {
         : 0,
     writeTags: settings.writeTags !== false,
     writeRelated: settings.writeRelated !== false,
+    saveRawJson: settings.saveRawJson === true,
     onLog,
     progress,
     pauseGate,
@@ -146,6 +148,7 @@ export async function runFullCapture(root, options = {}) {
     memoryStats = await captureMemory(root, index, orgId, {
       force,
       signal,
+      saveRawJson: settings.saveRawJson === true,
       onLog,
       progress,
       pauseGate,

@@ -140,6 +140,9 @@ export const MESSAGES = {
     "settings.projectFiles": "Files uploaded to projects",
     "settings.projectFilesHint":
       "PDFs and other files in knowledge/ (not inline text docs).",
+    "settings.rawJson": "Raw API JSON (_raw/ folder)",
+    "settings.rawJsonHint":
+      "For debugging only. Chats and indexes do not need it, and it is often the heaviest part of the vault.",
     "settings.maintenance": "Maintenance",
     "settings.maintenanceLead":
       "Housekeeping for chats removed on Claude.ai. Safe deletes land in _deleted/ first.",
@@ -342,6 +345,9 @@ export const MESSAGES = {
     "settings.projectFiles": "File caricati nei progetti",
     "settings.projectFilesHint":
       "PDF e altri file in knowledge/ (non i documenti testo già inline).",
+    "settings.rawJson": "JSON grezzo dell'API (cartella _raw/)",
+    "settings.rawJsonHint":
+      "Serve solo per il debug. Chat e indici non lo usano, e spesso è la parte più pesante del vault.",
     "settings.maintenance": "Manutenzione",
     "settings.maintenanceLead":
       "Pulizia delle chat rimosse su Claude.ai. Prima finiscono in _deleted/.",

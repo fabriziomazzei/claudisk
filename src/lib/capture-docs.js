@@ -39,6 +39,7 @@ import {
  *   onlyProjectIds?: string[],
  *   skipProjectsByUpdatedAt?: boolean,
  *   captureProjectFiles?: boolean,
+ *   saveRawJson?: boolean,
  *   onLog?: (s: string) => void,
  *   progress?: { beginPhase: Function, step: Function },
  *   pauseGate?: () => Promise<void>,
@@ -51,6 +52,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
     onlyProjectIds = null,
     skipProjectsByUpdatedAt = true,
     captureProjectFiles = true,
+    saveRawJson = false,
     onLog = () => {},
     progress = null,
     pauseGate = async () => {},
@@ -133,7 +135,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
   };
 
   let hashDiagLeft = 3;
-  const rawDir = await ensureDir(root, "_raw");
+  const rawDir = saveRawJson ? await ensureDir(root, "_raw") : null;
 
   for (let i = 0; i < projects.length; i += 1) {
     throwIfAborted(signal);
@@ -206,7 +208,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
       const docs = await fetchProjectDocs(orgId, projectId, signal);
 
       const knowledgeDir = await ensureDir(projectDir, "knowledge");
-      await writeJsonFile(rawDir, `docs-${projectId}.json`, docs);
+      if (rawDir) await writeJsonFile(rawDir, `docs-${projectId}.json`, docs);
 
       const usedDocNames = new Set();
       for (const doc of docs) {
@@ -272,7 +274,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
       } else {
       await gap(signal);
       const projectFiles = await fetchProjectFiles(orgId, projectId, signal);
-      await writeJsonFile(rawDir, `files-${projectId}.json`, projectFiles);
+      if (rawDir) await writeJsonFile(rawDir, `files-${projectId}.json`, projectFiles);
 
       for (const file of projectFiles) {
         throwIfAborted(signal);

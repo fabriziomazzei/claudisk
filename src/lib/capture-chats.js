@@ -56,6 +56,7 @@ function chatPath(folder, title, uuid) {
  *   maxAttachmentBytes?: number,
  *   writeTags?: boolean,
  *   writeRelated?: boolean,
+ *   saveRawJson?: boolean,
  *   onLog?: (s: string) => void,
  *   progress?: { beginPhase: Function, step: Function },
  *   pauseGate?: () => Promise<void>,
@@ -71,6 +72,7 @@ export async function captureConversations(root, index, orgId, options = {}) {
     maxAttachmentBytes = 0,
     writeTags = true,
     writeRelated = true,
+    saveRawJson = false,
     onLog = () => {},
     progress = null,
     pauseGate = async () => {},
@@ -84,7 +86,7 @@ export async function captureConversations(root, index, orgId, options = {}) {
   if (!index.projects || typeof index.projects !== "object") index.projects = {};
 
   const chatsIndex = index.chats;
-  const rawDir = await ensureDir(root, "_raw");
+  const rawDir = saveRawJson ? await ensureDir(root, "_raw") : null;
 
   if (onlyChatUuids != null && onlyChatUuids.length === 0) {
     log("Nessuna chat nel retry: salto fase chat.");
@@ -306,7 +308,7 @@ export async function captureConversations(root, index, orgId, options = {}) {
         ? await fetchThreadConversation(item, signal)
         : await fetchConversation(orgId, uuid, signal);
 
-      await writeJsonFile(rawDir, `${uuid}.json`, full);
+      if (rawDir) await writeJsonFile(rawDir, `${uuid}.json`, full);
 
       const fullProjectUuid = full.project_uuid ?? projectUuid ?? null;
       const fullFolder = resolveProjectFolder(

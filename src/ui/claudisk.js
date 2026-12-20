@@ -93,6 +93,7 @@ const btnReplayTour = document.getElementById("btn-replay-tour");
 const setArtifacts = document.getElementById("set-artifacts");
 const setAttachments = document.getElementById("set-attachments");
 const setProjectFiles = document.getElementById("set-project-files");
+const setRawJson = document.getElementById("set-raw-json");
 const setConfirmWrite = document.getElementById("set-confirm-write");
 const setNotifySync = document.getElementById("set-notify-sync");
 const setWriteTags = document.getElementById("set-write-tags");
@@ -542,6 +543,7 @@ function fillSettingsForm() {
   setArtifacts.checked = Boolean(settings.captureArtifacts);
   setAttachments.checked = Boolean(settings.captureAttachments);
   setProjectFiles.checked = Boolean(settings.captureProjectFiles);
+  if (setRawJson) setRawJson.checked = Boolean(settings.saveRawJson);
   setConfirmWrite.checked = settings.confirmBeforeWrite !== false;
   if (setNotifySync) setNotifySync.checked = Boolean(settings.notifyOnSyncDone);
   setWriteTags.checked = settings.writeTags !== false;
@@ -1703,6 +1705,7 @@ settingsForm.addEventListener("submit", async (event) => {
     captureArtifacts: setArtifacts.checked,
     captureAttachments: setAttachments.checked,
     captureProjectFiles: setProjectFiles.checked,
+    saveRawJson: Boolean(setRawJson?.checked),
     confirmBeforeWrite: setConfirmWrite.checked,
     notifyOnSyncDone: Boolean(setNotifySync?.checked),
     writeTags: setWriteTags.checked,
@@ -1717,7 +1720,8 @@ settingsForm.addEventListener("submit", async (event) => {
   applyUiLocale();
   queueLog(
     `Settings saved: locale=${settings.locale}, artifacts=${settings.captureArtifacts}, ` +
-      `attachments=${settings.captureAttachments}, projectFiles=${settings.captureProjectFiles}.`,
+      `attachments=${settings.captureAttachments}, projectFiles=${settings.captureProjectFiles}, ` +
+      `rawJson=${settings.saveRawJson}.`,
   );
   showToast(
     settings.locale === "it" ? "Opzioni salvate." : "Options saved.",

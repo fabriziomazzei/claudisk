@@ -21,6 +21,13 @@ function extensionOf(path) {
 }
 
 /**
+ * Git control files written by Claude inside a code artifact. Saved under their
+ * real name they would steer any Git repo that contains the vault (a nested
+ * `.gitignore` silently hides vault files), so they are stored as `<name>.txt`.
+ */
+const GIT_CONTROL_FILES = new Set([".gitignore", ".gitattributes", ".gitmodules"]);
+
+/**
  * Nome file finale sanificato (decisione 6).
  * @param {string} sourcePath
  * @param {number} anonIndex 1-based per nomi vuoti
@@ -31,6 +38,9 @@ export function artifactFileName(sourcePath, anonIndex) {
     base = `artefatto-${anonIndex}${extensionOf(sourcePath)}`;
   }
   const cleaned = sanitizeFileName(base);
+  if (GIT_CONTROL_FILES.has(cleaned.toLowerCase())) {
+    return `${cleaned.slice(1)}.txt`;
+  }
   return cleaned || `artefatto-${anonIndex}${extensionOf(sourcePath)}`;
 }
 

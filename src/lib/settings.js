@@ -8,6 +8,7 @@
  *   captureArtifacts: boolean,
  *   captureAttachments: boolean,
  *   captureProjectFiles: boolean,
+ *   saveRawJson: boolean,
  *   closeTabWhenDone: boolean,
  *   confirmBeforeWrite: boolean,
  *   writeTags: boolean,
@@ -32,6 +33,8 @@ export const DEFAULT_SETTINGS = {
   captureArtifacts: true,
   captureAttachments: true,
   captureProjectFiles: true,
+  /** Keep the raw API JSON in `_raw/`. Nothing reads it back: off by default. */
+  saveRawJson: false,
   closeTabWhenDone: false,
   confirmBeforeWrite: true,
   writeTags: true,
@@ -64,6 +67,7 @@ export async function saveSettings(patch) {
   next.captureArtifacts = Boolean(next.captureArtifacts);
   next.captureAttachments = Boolean(next.captureAttachments);
   next.captureProjectFiles = Boolean(next.captureProjectFiles);
+  next.saveRawJson = Boolean(next.saveRawJson);
   next.closeTabWhenDone = Boolean(next.closeTabWhenDone);
   next.confirmBeforeWrite = Boolean(next.confirmBeforeWrite);
   next.writeTags = Boolean(next.writeTags);

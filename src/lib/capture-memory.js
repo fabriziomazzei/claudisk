@@ -75,6 +75,7 @@ export function memoryHashSource(body) {
  * @param {{
  *   force?: boolean,
  *   signal?: AbortSignal,
+ *   saveRawJson?: boolean,
  *   onLog?: (s: string) => void,
  *   progress?: { beginPhase: Function, step: Function },
  *   pauseGate?: () => Promise<void>,
@@ -84,6 +85,7 @@ export async function captureMemory(root, index, orgId, options = {}) {
   const {
     force = false,
     signal,
+    saveRawJson = false,
     onLog = () => {},
     progress = null,
     pauseGate = async () => {},
@@ -141,8 +143,9 @@ export async function captureMemory(root, index, orgId, options = {}) {
 
     const capturedAt = new Date().toISOString();
     const markdown = memoryToMarkdown(body, capturedAt);
-    const rawDir = await ensureDir(root, "_raw");
-    await writeJsonFile(rawDir, "memory.json", body);
+    if (saveRawJson) {
+      await writeJsonFile(await ensureDir(root, "_raw"), "memory.json", body);
+    }
     await writeTextFile(root, "_memoria.md", markdown);
 
     index.memory = {
