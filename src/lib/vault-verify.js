@@ -15,7 +15,7 @@ export function extractFrontmatterId(text) {
   const end = text.indexOf("\n---", 3);
   if (end < 0) return null;
   const head = text.slice(3, end);
-  const m = head.match(/^\s*id:\s*([0-9a-f-]{36})\s*$/im);
+  const m = head.match(/^\s*id:\s*([0-9a-f-]{36}|cmsg_[A-Za-z0-9]+)\s*$/im);
   return m ? m[1] : null;
 }
 

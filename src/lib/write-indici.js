@@ -154,7 +154,11 @@ function buildProjectIndiceMarkdown(group) {
         typeof chat.messaggi === "number" ? String(chat.messaggi) : "—";
       const path = escCell(chat.percorso || "");
       const link = chat.uuid
-        ? `[apri](https://claude.ai/chat/${chat.uuid})`
+        ? `[apri](${
+            chat.channel_id
+              ? `https://claude.ai/code/project/${chat.channel_id}?thread=${chat.uuid}`
+              : `https://claude.ai/chat/${chat.uuid}`
+          })`
         : "—";
       lines.push(
         `| ${title} | ${when} | ${msgs} | \`${path}\` | ${link} |`,

@@ -31,7 +31,7 @@ export async function removeStaleEntries(root, section, sections, projectId, liv
       try {
         await softDeleteRelativePath(root, path);
         moved.push(path.split("/").pop());
-        log(`Eliminato su Claude, spostato in _deleted/: ${path}`);
+        log(`Eliminato su Claude o escluso dalle impostazioni, spostato in _deleted/: ${path}`);
       } catch (err) {
         // File già assente dal disco: resta solo da togliere la voce.
         if (!String(err?.message).startsWith("Origine assente")) {

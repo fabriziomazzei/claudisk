@@ -2,6 +2,14 @@
 
 All notable changes to ClauDisk are documented here.
 
+## [1.13.1] - 2026-12-26
+
+### Fixed
+- "Check vault" no longer reports every channel conversation as an ID mismatch.
+- `INDICE.md` links to channel conversations open the right page.
+- The dry-run list says how many items are really left, not only those in the sample.
+- The log no longer says "deleted on Claude" for files skipped by your settings.
+
 ## [1.13.0] - 2026-12-26
 
 ### Fixed

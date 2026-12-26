@@ -701,10 +701,10 @@ function renderPlan(plan, opts) {
   planChips.innerHTML = chips.join("");
 
   const groups = [];
-  const pushGroup = (label, items, mapFn) => {
+  const pushGroup = (label, items, mapFn, total = items?.length) => {
     if (!items?.length) return;
     const shown = items.slice(0, 12);
-    const more = items.length - shown.length;
+    const more = total - shown.length;
     groups.push(
       `<div class="sum-group"><span class="plan-group-label">${escapeHtml(label)}</span>` +
         `<ul class="plan-list">` +
@@ -721,27 +721,32 @@ function renderPlan(plan, opts) {
     plan.chats.sample.filter((c) => c.kind === "new"),
     (c) =>
       `<li>${escapeHtml(c.titolo)} <span class="muted">(${escapeHtml(c.progetto)})</span></li>`,
+    plan.chats.new,
   );
   pushGroup(
     tr("Updated chats", "Chat aggiornate"),
     plan.chats.sample.filter((c) => c.kind === "updated"),
     (c) =>
       `<li>${escapeHtml(c.titolo)} <span class="muted">(${escapeHtml(c.progetto)})</span></li>`,
+    plan.chats.updated,
   );
   pushGroup(
     tr("Projects to refresh", "Progetti da aggiornare"),
     plan.projects.sample.filter((p) => p.kind === "updated"),
     (p) => `<li>${escapeHtml(p.titolo)}</li>`,
+    plan.projects.updated,
   );
   pushGroup(
     tr("New projects", "Progetti nuovi"),
     plan.projects.sample.filter((p) => p.kind === "new"),
     (p) => `<li>${escapeHtml(p.titolo)}</li>`,
+    plan.projects.new,
   );
   pushGroup(
     tr("Deletion candidates", "Cancellazioni candidate"),
     plan.deletions.sample,
     (d) => `<li>${escapeHtml(d.titolo)}</li>`,
+    plan.deletions.candidates,
   );
 
   planBody.innerHTML =

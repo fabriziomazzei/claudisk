@@ -15,6 +15,24 @@
 /** @type {WhatsNewRelease[]} */
 export const WHATS_NEW = [
   {
+    version: "1.13.1",
+    date: "2026-12-26",
+    title: {
+      en: "Indexes and checks",
+      it: "Indici e controlli",
+    },
+    bullets: {
+      en: [
+        "Check vault works with project conversations, and their links in INDICE.md open the right page",
+        "The dry-run shows the real number of remaining items",
+      ],
+      it: [
+        "Controlla vault funziona con le conversazioni dei progetti, e i loro link in INDICE.md aprono la pagina giusta",
+        "Il piano mostra il numero reale di elementi rimanenti",
+      ],
+    },
+  },
+  {
     version: "1.13.0",
     date: "2026-12-26",
     title: {
