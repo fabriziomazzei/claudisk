@@ -2,6 +2,11 @@
 
 All notable changes to ClauDisk are documented here.
 
+## [1.9.1] - 2026-12-26
+
+### Fixed
+- Older projects moved to channels kept two identical copies of some documents, such as `x.docx` and `x.docx.txt`. ClauDisk now recognizes them as one and removes the old copy on the next Update.
+
 ## [1.9.0] - 2026-12-26
 
 ### Added

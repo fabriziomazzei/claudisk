@@ -41,8 +41,11 @@ export function safeRelativePath(path) {
 
 const isChannelKey = (key) => String(key).startsWith("chan_");
 
+/** Il canale salva il testo di "x.docx" come "x.docx.txt": è lo stesso documento. */
 const nameKey = (path) =>
-  ensureExtension(String(path || "").split("/").pop() || "").toLowerCase();
+  ensureExtension(String(path || "").split("/").pop() || "")
+    .toLowerCase()
+    .replace(/(\.(?:docx?|pdf|xlsx?|pptx?|odt|ods|odp|rtf|epub))\.txt$/, "$1");
 
 /** Nomi presenti una sola volta: con più omonimi non si sa chi sostituisce chi. */
 function uniqueNames(paths) {
@@ -54,40 +57,48 @@ function uniqueNames(paths) {
   return new Set([...count].filter(([, n]) => n === 1).map(([name]) => name));
 }
 
-/**
- * Nomi già coperti dai file del canale: i documenti vecchi omonimi non vanno
- * più scritti.
- * @param {any} index
- * @param {string} projectId
- */
-export function channelFileNames(index, projectId) {
-  return uniqueNames(
-    Object.entries(index.files)
-      .filter(([key, e]) => e?.project_uuid === projectId && isChannelKey(key))
-      .map(([key]) => key.slice(key.indexOf(":") + 1)),
-  );
+/** File del canale già in indice per un progetto. */
+function channelEntries(index, projectId) {
+  return Object.entries(index.files)
+    .filter(([key, e]) => e?.project_uuid === projectId && isChannelKey(key))
+    .map(([key, e]) => ({ path: key.slice(key.indexOf(":") + 1), hash: e.hash || null }));
 }
 
-export function isCoveredByChannel(names, fileName) {
-  return names.has(nameKey(sanitizeFileName(fileName)));
+/**
+ * Riconosce i documenti vecchi già coperti dai file del canale, che non vanno
+ * più scritti: stesso nome se è unico nel canale, oppure stesso nome e testo.
+ * @param {any} index
+ * @param {string} projectId
+ * @returns {(fileName: string, hash?: string | null) => boolean}
+ */
+export function channelCoverage(index, projectId) {
+  const entries = channelEntries(index, projectId);
+  const unique = uniqueNames(entries.map((e) => e.path));
+  const texts = new Set(entries.filter((e) => e.hash).map((e) => `${nameKey(e.path)}|${e.hash}`));
+  return (fileName, hash = null) => {
+    const name = nameKey(sanitizeFileName(fileName));
+    return unique.has(name) || Boolean(hash && texts.has(`${name}|${hash}`));
+  };
 }
 
 /**
  * Toglie il documento vecchio sostituito dal canale. Identico: basta togliere
- * la copia. Diverso: va in _deleted/.
+ * la copia. Diverso: va in _deleted/, ma solo se il nome è unico nel canale.
  * @returns {Promise<string[]>} percorsi liberati
  */
-async function releaseLegacy(root, sections, projectId, sourcePath, hash, log) {
+async function releaseLegacy(root, sections, projectId, sourcePath, hash, isUnique, log) {
   const freed = [];
   for (const section of sections) {
     for (const [id, entry] of Object.entries(section)) {
       if (entry?.project_uuid !== projectId || isChannelKey(id) || !entry.percorso) continue;
       if (nameKey(entry.percorso) !== nameKey(sourcePath)) continue;
+      const identical = Boolean(hash && entry.hash === hash);
+      if (!identical && !isUnique) continue;
       const shared = sections.some((s) =>
         Object.values(s).some((e) => e !== entry && e?.percorso === entry.percorso),
       );
       if (!shared) {
-        if (hash && entry.hash === hash) {
+        if (identical) {
           await removeFileAt(root, entry.percorso);
         } else {
           await softDeleteRelativePath(root, entry.percorso).catch((err) => {
@@ -279,10 +290,16 @@ async function captureFilesOf(root, index, project, opts, fail) {
       const opened = await openChannelFile(channelId, file, signal);
       const isText = "text" in opened;
       const hash = isText ? await sha256Hex(opened.text) : null;
-      if (unique.has(nameKey(file.path))) {
-        const freed = await releaseLegacy(root, sections, project.uuid, file.path, hash, log);
-        freed.forEach(pathFor.free);
-      }
+      const freed = await releaseLegacy(
+        root,
+        sections,
+        project.uuid,
+        file.path,
+        hash,
+        unique.has(nameKey(file.path)),
+        log,
+      );
+      freed.forEach(pathFor.free);
       const percorso = pathFor(key, prev, file.path);
       const unchanged = !force && isText && prev?.hash === hash && prev.percorso === percorso;
       const bytes = isText
@@ -312,6 +329,18 @@ async function captureFilesOf(root, index, project, opts, fail) {
     } catch (err) {
       fail(file.path, err, "project-file");
     }
+  }
+  // Anche i file non riletti possono avere un doppione vecchio da togliere.
+  for (const { path, hash } of channelEntries(index, project.uuid)) {
+    await releaseLegacy(
+      root,
+      sections,
+      project.uuid,
+      path,
+      hash,
+      unique.has(nameKey(path)),
+      log,
+    );
   }
   if (files.length) progress?.step(project.name);
   progress?.setDetail(null);

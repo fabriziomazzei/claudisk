@@ -27,8 +27,7 @@ import {
 import { claimedNames, removeStaleEntries } from "./index-names.js";
 import {
   captureChannelContent,
-  channelFileNames,
-  isCoveredByChannel,
+  channelCoverage,
 } from "./capture-channel.js";
 import { channelIdOf } from "./channel-threads.js";
 import { fetchChannelInstructions } from "./channel-content.js";
@@ -292,7 +291,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
       }
       const { owner, collided } = claimedNames(sections, knowledgePrefix);
       const usedDocNames = new Set(owner.keys());
-      const covered = channelFileNames(index, projectId);
+      const isCovered = channelCoverage(index, projectId);
       /** Nome attuale dell'elemento, se è suo e non di un altro. */
       const ownName = (id, entry) => {
         if (!entry?.percorso?.startsWith(knowledgePrefix)) return "";
@@ -306,14 +305,14 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
       for (const doc of docs) {
         throwIfAborted(signal);
         if (!doc?.uuid) continue;
-        if (!docsIndex[doc.uuid] && isCoveredByChannel(covered, doc.file_name)) {
-          stats.docs_skipped += 1;
-          continue;
-        }
 
         const content = doc.content == null ? "" : String(doc.content);
         const hash = await sha256Hex(content);
         const prev = docsIndex[doc.uuid];
+        if (!prev && isCovered(doc.file_name, hash)) {
+          stats.docs_skipped += 1;
+          continue;
+        }
         const foundInIndex = Boolean(prev);
         const skip =
           !force && foundInIndex && prev.hash === hash && !hasCollision(prev);
@@ -376,7 +375,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
         throwIfAborted(signal);
         const fileUuid = file?.file_uuid || file?.uuid;
         if (!fileUuid) continue;
-        if (!filesIndex[fileUuid] && isCoveredByChannel(covered, file.file_name)) {
+        if (!filesIndex[fileUuid] && isCovered(file.file_name)) {
           stats.files_skipped += 1;
           continue;
         }

@@ -15,6 +15,22 @@
 /** @type {WhatsNewRelease[]} */
 export const WHATS_NEW = [
   {
+    version: "1.9.1",
+    date: "2026-12-26",
+    title: {
+      en: "No more duplicate documents",
+      it: "Niente più documenti doppi",
+    },
+    bullets: {
+      en: [
+        "Older projects no longer keep the same document twice, as x.docx and x.docx.txt. The next Update cleans up the old copies",
+      ],
+      it: [
+        "I progetti vecchi non tengono più lo stesso documento due volte, come x.docx e x.docx.txt. Il prossimo Aggiorna toglie le copie vecchie",
+      ],
+    },
+  },
+  {
     version: "1.9.0",
     date: "2026-12-26",
     title: {
