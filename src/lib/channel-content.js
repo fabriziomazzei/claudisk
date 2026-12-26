@@ -9,7 +9,7 @@ const PAGE_LIMIT = 50;
 const MAX_FOLDERS = 2000;
 
 function postJson(path, body, signal) {
-  return claudeFetchJson(path, { signal, method: "POST", body });
+  return claudeFetchJson(path, { signal, method: "POST", body, viaPage: true });
 }
 
 function base64ToBytes(value) {

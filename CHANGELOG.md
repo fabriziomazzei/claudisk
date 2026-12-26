@@ -2,6 +2,14 @@
 
 All notable changes to ClauDisk are documented here.
 
+## [1.7.0] - 2026-12-26
+
+### Added
+- Older projects that Claude moved to channels also get their channel files, instructions and memory. Their old docs list stopped updating at the move. A channel file replaces the old doc with the same name; the old copy goes to `_deleted/` if it differs.
+
+### Fixed
+- Channel files failed with HTTP 401: Claude accepts those requests only from its own page. ClauDisk now runs them in an open claude.ai tab, or opens one in the background and closes it at the end.
+
 ## [1.6.0] - 2026-12-26
 
 ### Added

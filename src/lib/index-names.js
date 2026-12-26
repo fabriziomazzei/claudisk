@@ -14,12 +14,13 @@ import { softDeleteRelativePath } from "./fs-path.js";
  * @param {string} projectId
  * @param {Set<string>} liveIds
  * @param {(s: string) => void} log
+ * @param {(id: string) => boolean} [owns] limita alle voci di questa origine
  * @returns {Promise<string[]>} nomi dei file spostati
  */
-export async function removeStaleEntries(root, section, sections, projectId, liveIds, log) {
+export async function removeStaleEntries(root, section, sections, projectId, liveIds, log, owns = () => true) {
   const moved = [];
   for (const [id, entry] of Object.entries(section)) {
-    if (entry?.project_uuid !== projectId || liveIds.has(id)) continue;
+    if (entry?.project_uuid !== projectId || liveIds.has(id) || !owns(id)) continue;
     const path = entry.percorso;
     const shared = sections.some((s) =>
       Object.values(s).some(

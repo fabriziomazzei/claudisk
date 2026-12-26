@@ -12,6 +12,7 @@ import { loadIndex } from "../lib/index-store.js";
 import { readJsonFile } from "../lib/fs-write.js";
 import { runFullCapture, createPauseController } from "../lib/capture.js";
 import { planCapture } from "../lib/sync-plan.js";
+import { closePageTab } from "../lib/page-fetch.js";
 import { verifyVault } from "../lib/vault-verify.js";
 import { bumpMirrorSyncFailure, MIRROR_SYNC_KEY } from "../lib/mirror-sync.js";
 import { loadSettings, saveSettings } from "../lib/settings.js";
@@ -1394,6 +1395,7 @@ async function executeCapture(opts = {}) {
       showToast(tr("Capture error.", "Errore durante la cattura."), "err");
     }
   } finally {
+    closePageTab().catch(() => {});
     activeAbort = null;
     activePause = null;
     setRunningUi(false);

@@ -1,6 +1,8 @@
 /**
- * Contenuti dei progetti nati come canali: file in knowledge/ (con le loro
- * cartelle) e memoria del progetto in memoria/.
+ * Contenuti dei canali: file in knowledge/ (con le loro cartelle) e memoria
+ * del progetto in memoria/. Vale per i progetti nati come canali e per quelli
+ * vecchi spostati, dove il canale è la versione aggiornata: un documento
+ * vecchio con lo stesso nome viene sostituito da quello del canale.
  */
 
 import { gap, throwIfAborted } from "./api.js";
@@ -11,10 +13,20 @@ import {
   fetchChannelMemory,
 } from "./channel-content.js";
 import { artifactFileName } from "./artifacts.js";
-import { writeTextAt, writeBinaryAt } from "./fs-path.js";
+import {
+  writeTextAt,
+  writeBinaryAt,
+  removeFileAt,
+  softDeleteRelativePath,
+} from "./fs-path.js";
 import { isStrictlyNewer } from "./index-store.js";
 import { claimedNames, removeStaleEntries } from "./index-names.js";
-import { sanitizeFileName, sha256Hex, uniquifyFileName } from "./names.js";
+import {
+  ensureExtension,
+  sanitizeFileName,
+  sha256Hex,
+  uniquifyFileName,
+} from "./names.js";
 
 /** Percorso del canale → percorso sicuro su disco, cartelle comprese. */
 export function safeRelativePath(path) {
@@ -26,6 +38,70 @@ export function safeRelativePath(path) {
   return [...dirs, name].join("/");
 }
 
+const isChannelKey = (key) => String(key).startsWith("chan_");
+
+const nameKey = (path) =>
+  ensureExtension(String(path || "").split("/").pop() || "").toLowerCase();
+
+/** Nomi presenti una sola volta: con più omonimi non si sa chi sostituisce chi. */
+function uniqueNames(paths) {
+  const count = new Map();
+  for (const path of paths) {
+    const name = nameKey(path);
+    count.set(name, (count.get(name) || 0) + 1);
+  }
+  return new Set([...count].filter(([, n]) => n === 1).map(([name]) => name));
+}
+
+/**
+ * Nomi già coperti dai file del canale: i documenti vecchi omonimi non vanno
+ * più scritti.
+ * @param {any} index
+ * @param {string} projectId
+ */
+export function channelFileNames(index, projectId) {
+  return uniqueNames(
+    Object.entries(index.files)
+      .filter(([key, e]) => e?.project_uuid === projectId && isChannelKey(key))
+      .map(([key]) => key.slice(key.indexOf(":") + 1)),
+  );
+}
+
+export function isCoveredByChannel(names, fileName) {
+  return names.has(nameKey(sanitizeFileName(fileName)));
+}
+
+/**
+ * Toglie il documento vecchio sostituito dal canale. Identico: basta togliere
+ * la copia. Diverso: va in _deleted/.
+ * @returns {Promise<string[]>} percorsi liberati
+ */
+async function releaseLegacy(root, sections, projectId, sourcePath, hash, log) {
+  const freed = [];
+  for (const section of sections) {
+    for (const [id, entry] of Object.entries(section)) {
+      if (entry?.project_uuid !== projectId || isChannelKey(id) || !entry.percorso) continue;
+      if (nameKey(entry.percorso) !== nameKey(sourcePath)) continue;
+      const shared = sections.some((s) =>
+        Object.values(s).some((e) => e !== entry && e?.percorso === entry.percorso),
+      );
+      if (!shared) {
+        if (hash && entry.hash === hash) {
+          await removeFileAt(root, entry.percorso);
+        } else {
+          await softDeleteRelativePath(root, entry.percorso).catch((err) => {
+            if (!String(err?.message).startsWith("Origine assente")) throw err;
+          });
+          log(`Sostituito dalla versione del canale, vecchia copia in _deleted/: ${entry.percorso}`);
+        }
+        freed.push(entry.percorso);
+      }
+      delete section[id];
+    }
+  }
+  return freed;
+}
+
 /**
  * Assegna i percorsi sotto un prefisso: chi ha già un nome lo tiene, gli altri
  * ne ricevono uno libero.
@@ -33,7 +109,7 @@ export function safeRelativePath(path) {
 function pathAllocator(sections, prefix) {
   const { owner } = claimedNames(sections, prefix);
   const used = new Set(owner.keys());
-  return (id, entry, sourcePath) => {
+  const pathFor = (id, entry, sourcePath) => {
     if (entry?.percorso?.startsWith(prefix)) {
       const own = entry.percorso.slice(prefix.length);
       if (owner.get(own.toLowerCase()) === id) return entry.percorso;
@@ -50,12 +126,16 @@ function pathAllocator(sections, prefix) {
     used.add(`${dir}${name}`.toLowerCase());
     return `${prefix}${dir}${name}`;
   };
+  pathFor.free = (percorso) => {
+    if (percorso.startsWith(prefix)) used.delete(percorso.slice(prefix.length).toLowerCase());
+  };
+  return pathFor;
 }
 
 /**
  * @param {FileSystemDirectoryHandle} root
  * @param {any} index
- * @param {any} project riga di listAllProjects con channel_only
+ * @param {any} project riga di listAllProjects con channel_id
  * @param {{
  *   folderName: string,
  *   force: boolean,
@@ -118,7 +198,7 @@ async function captureFilesOf(root, index, project, opts, fail) {
   if (complete && files.length) {
     const live = new Set(files.map(keyOf));
     stats.deleted_titles.push(
-      ...(await removeStaleEntries(root, filesIndex, sections, project.uuid, live, log)),
+      ...(await removeStaleEntries(root, filesIndex, sections, project.uuid, live, log, isChannelKey)),
     );
   }
 
@@ -131,6 +211,7 @@ async function captureFilesOf(root, index, project, opts, fail) {
       index.projects[project.uuid]?.contenuti_visti_il,
     );
   const pathFor = pathAllocator(sections, `${folderName}/knowledge/`);
+  const unique = uniqueNames(files.map((f) => f.path));
 
   for (const file of files) {
     throwIfAborted(signal);
@@ -155,6 +236,10 @@ async function captureFilesOf(root, index, project, opts, fail) {
       const opened = await openChannelFile(channelId, file, signal);
       const isText = "text" in opened;
       const hash = isText ? await sha256Hex(opened.text) : null;
+      if (unique.has(nameKey(file.path))) {
+        const freed = await releaseLegacy(root, sections, project.uuid, file.path, hash, log);
+        freed.forEach(pathFor.free);
+      }
       const percorso = pathFor(key, prev, file.path);
       const unchanged = !force && isText && prev?.hash === hash && prev.percorso === percorso;
       const bytes = isText

@@ -25,7 +25,12 @@ import {
   readTextFile,
 } from "./fs-write.js";
 import { claimedNames, removeStaleEntries } from "./index-names.js";
-import { captureChannelContent } from "./capture-channel.js";
+import {
+  captureChannelContent,
+  channelFileNames,
+  isCoveredByChannel,
+} from "./capture-channel.js";
+import { channelIdOf } from "./channel-threads.js";
 import { fetchChannelInstructions } from "./channel-content.js";
 import { isStrictlyNewer } from "./index-store.js";
 import {
@@ -157,11 +162,13 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
       // Progetto nato come canale: /projects non lo conosce, si legge dal canale.
       const channelOnly = Boolean(summary.channel_only);
       if (!channelOnly) await gap(signal);
+      // I progetti vecchi spostati hanno anche un canale, più aggiornato.
+      const channelId = channelIdOf(summary);
       let instructions = null;
-      if (channelOnly) {
+      if (channelId) {
         try {
           await gap(signal);
-          instructions = await fetchChannelInstructions(summary.channel_id, signal);
+          instructions = await fetchChannelInstructions(channelId, signal);
           if (instructions == null) log(`Istruzioni assenti nella risposta: ${label}`);
         } catch (err) {
           if (err?.name === "AbortError") throw err;
@@ -178,6 +185,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
       const meta = channelOnly
         ? { ...summary, prompt_template: instructions || "" }
         : await fetchProjectMeta(orgId, projectId, signal);
+      if (instructions) meta.prompt_template = instructions;
       const currentUpdated = meta.updated_at || null;
       const prevProject = projectsIndex[projectId];
       const savedUpdated = prevProject?.updated_at || null;
@@ -204,7 +212,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
       const projectDir = await ensureDir(root, folderName);
       // Istruzioni del canale non lette: tieni il file con quelle vecchie.
       const keepOld =
-        channelOnly &&
+        channelId &&
         instructions == null &&
         (await readTextFile(projectDir, "_progetto.md")) != null;
       if (!keepOld) {
@@ -224,13 +232,14 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
         // il prossimo aggiornamento deve riprovare questo progetto.
         updated_at: channelOnly || wouldSkip ? currentUpdated : null,
         visto_il: new Date().toISOString(),
-        ...(channelOnly
+        ...(channelId
           ? { contenuti_visti_il: prevProject?.contenuti_visti_il || null }
           : {}),
       };
 
-      if (channelOnly) {
-        const ok = await captureChannelContent(root, index, summary, {
+      if (channelId) {
+        const source = { ...summary, channel_id: channelId };
+        const ok = await captureChannelContent(root, index, source, {
           folderName,
           force,
           signal,
@@ -244,8 +253,10 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
           projectsIndex[projectId].contenuti_visti_il =
             summary.last_activity_at || null;
         }
-        stats.projects += 1;
-        continue;
+        if (channelOnly) {
+          stats.projects += 1;
+          continue;
+        }
       }
 
       if (skipProjectsByUpdatedAt && wouldSkip) {
@@ -277,6 +288,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
       }
       const { owner, collided } = claimedNames(sections, knowledgePrefix);
       const usedDocNames = new Set(owner.keys());
+      const covered = channelFileNames(index, projectId);
       /** Nome attuale dell'elemento, se è suo e non di un altro. */
       const ownName = (id, entry) => {
         if (!entry?.percorso?.startsWith(knowledgePrefix)) return "";
@@ -290,6 +302,10 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
       for (const doc of docs) {
         throwIfAborted(signal);
         if (!doc?.uuid) continue;
+        if (!docsIndex[doc.uuid] && isCoveredByChannel(covered, doc.file_name)) {
+          stats.docs_skipped += 1;
+          continue;
+        }
 
         const content = doc.content == null ? "" : String(doc.content);
         const hash = await sha256Hex(content);
@@ -348,7 +364,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
       if (filesComplete) {
         const liveIds = new Set(projectFiles.map((f) => f?.file_uuid || f?.uuid));
         stats.deleted_titles.push(
-          ...(await removeStaleEntries(root, filesIndex, sections, projectId, liveIds, log)),
+          ...(await removeStaleEntries(root, filesIndex, sections, projectId, liveIds, log, (id) => !id.startsWith("chan_"))),
         );
       }
 
@@ -356,6 +372,10 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
         throwIfAborted(signal);
         const fileUuid = file?.file_uuid || file?.uuid;
         if (!fileUuid) continue;
+        if (!filesIndex[fileUuid] && isCoveredByChannel(covered, file.file_name)) {
+          stats.files_skipped += 1;
+          continue;
+        }
 
         const createdAt = file.created_at || null;
         const prevFile = filesIndex[fileUuid];

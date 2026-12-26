@@ -4,6 +4,41 @@
  * Claude's layout has no room for an overlay button.
  */
 
+/**
+ * Reads channel files on behalf of the ClauDisk tab: Claude accepts these POSTs
+ * only from its own page. Two read-only endpoints, nothing else.
+ */
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (sender.id !== chrome.runtime.id) return;
+  if (message?.type === "claudisk-ping") {
+    sendResponse({ ok: true });
+    return;
+  }
+  if (message?.type !== "claudisk-post") return;
+  if (!/^\/v1\/code\/channels\/chan_[A-Za-z0-9]+\/files:(list|open)$/.test(message.path)) {
+    sendResponse({ error: "path not allowed" });
+    return;
+  }
+  (async () => {
+    try {
+      const res = await fetch(`https://claude.ai${message.path}`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          "anthropic-version": "2023-06-01",
+        },
+        body: message.body,
+      });
+      sendResponse({ status: res.status, text: await res.text() });
+    } catch (err) {
+      sendResponse({ error: err?.message || String(err) });
+    }
+  })();
+  return true;
+});
+
 (async () => {
   const MIRROR_SYNC_KEY = "mirrorSync";
   const MIRROR_SETUP_KEY = "mirrorSetup";

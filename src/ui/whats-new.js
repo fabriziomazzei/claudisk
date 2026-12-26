@@ -15,6 +15,24 @@
 /** @type {WhatsNewRelease[]} */
 export const WHATS_NEW = [
   {
+    version: "1.7.0",
+    date: "2026-12-26",
+    title: {
+      en: "Files from every project",
+      it: "I file di tutti i progetti",
+    },
+    bullets: {
+      en: [
+        "Fixed the 401 error on channel files. During a sync ClauDisk may open a claude.ai tab in the background: leave it, it closes by itself",
+        "Older projects moved to channels now include the files, instructions and memory added after the move",
+      ],
+      it: [
+        "Corretto l'errore 401 sui file dei canali. Durante il sync ClauDisk può aprire una scheda di claude.ai in background: lasciala stare, si chiude da sola",
+        "I progetti vecchi spostati sui canali ora includono file, istruzioni e memoria aggiunti dopo lo spostamento",
+      ],
+    },
+  },
+  {
     version: "1.6.0",
     date: "2026-12-26",
     title: {

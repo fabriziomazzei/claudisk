@@ -2,6 +2,8 @@
  * Client HTTP verso claude.ai (decisione 10).
  */
 
+import { pageFetch } from "./page-fetch.js";
+
 const BASE = "https://claude.ai";
 
 /** Intervallo tra chiamate (impostazioni). */
@@ -88,7 +90,7 @@ function mergeSignals(timeoutMs, outer) {
 
 /**
  * @param {string} path
- * @param {{ maxAttempts?: number, signal?: AbortSignal, method?: string, body?: any, headers?: Record<string, string> }} [opts]
+ * @param {{ maxAttempts?: number, signal?: AbortSignal, method?: string, body?: any, viaPage?: boolean, headers?: Record<string, string> }} [opts]
  */
 export function claudeFetchJson(path, opts = {}) {
   return claudeFetch(path, opts, (res) => res.json());
@@ -123,7 +125,8 @@ async function claudeFetch(path, opts, read) {
 
       if (opts.body !== undefined) headers["Content-Type"] = "application/json";
 
-      const res = await fetch(`${BASE}${path}`, {
+      const send = opts.viaPage ? pageFetch : fetch;
+      const res = await send(`${BASE}${path}`, {
         method: opts.method || "GET",
         credentials: "include",
         signal: merged.signal,
@@ -245,9 +248,14 @@ export async function listAllProjects(orgId, onPage, signal, opts = {}) {
     opts.onChannelError?.(err);
     return projects;
   }
-  const linked = new Set(
-    projects.map((p) => p?.moved_to?.channel_tagged_id).filter(Boolean),
-  );
+  const byId = new Map(channels.map((c) => [c.id, c]));
+  const linked = new Set();
+  for (const project of projects) {
+    const id = project?.moved_to?.channel_tagged_id;
+    if (!id) continue;
+    linked.add(id);
+    project.last_activity_at = byId.get(id)?.last_activity_at || null;
+  }
   for (const channel of channels) {
     if (linked.has(channel.id)) continue;
     projects.push({
