@@ -15,6 +15,24 @@
 /** @type {WhatsNewRelease[]} */
 export const WHATS_NEW = [
   {
+    version: "1.13.0",
+    date: "2026-12-26",
+    title: {
+      en: "Every project conversation",
+      it: "Tutte le conversazioni dei progetti",
+    },
+    bullets: {
+      en: [
+        "Projects now include every conversation, also resolved and archived ones. Before, only a few per project were read",
+        "Office attachments that failed with a 404 error are downloaded",
+      ],
+      it: [
+        "I progetti ora includono tutte le conversazioni, anche risolte e archiviate. Prima se ne leggevano solo alcune",
+        "Si scaricano gli allegati Office che davano errore 404",
+      ],
+    },
+  },
+  {
     version: "1.12.0",
     date: "2026-12-26",
     title: {

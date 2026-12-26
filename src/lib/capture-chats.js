@@ -267,22 +267,22 @@ export async function captureConversations(root, index, orgId, options = {}) {
       let result;
       try {
         const { items, complete } = await listChannelAttachments(channelId, signal);
-        if (!complete) log("Allegati del canale: elenco parziale, i più vecchi possono mancare.");
+        if (!complete) log("Allegati del canale: oltre 200, cerco i più vecchi dentro i messaggi.");
         const byThread = new Map();
+        const toRow = (raw) => ({
+          file_uuid: raw.file_id,
+          file_name: raw.filename,
+          size_bytes: raw.size_bytes,
+          // file_id identifica un contenuto fisso: vale come data se manca.
+          created_at: raw.created_at || raw.file_id,
+          download: (sig) => downloadChannelAttachment(channelId, raw, sig),
+        });
         for (const raw of items) {
           const root = cmsgId(raw.thread_root_id);
           if (!root || !raw.file_id) continue;
-          const row = {
-            file_uuid: raw.file_id,
-            file_name: raw.filename,
-            size_bytes: raw.size_bytes,
-            // file_id identifica un contenuto fisso: vale come data se manca.
-            created_at: raw.created_at || raw.file_id,
-            download: (sig) => downloadChannelAttachment(channelId, raw, sig),
-          };
-          byThread.set(root, [...(byThread.get(root) || []), row]);
+          byThread.set(root, [...(byThread.get(root) || []), toRow(raw)]);
         }
-        result = { byThread };
+        result = { byThread, toRow: complete ? null : toRow };
       } catch (err) {
         if (err?.name === "AbortError") throw err;
         result = { error: err?.message || String(err) };
@@ -367,7 +367,12 @@ export async function captureConversations(root, index, orgId, options = {}) {
         });
       }
       const full = item.channel_id
-        ? await fetchThreadConversation(item, signal, attached?.byThread?.get(uuid) || [])
+        ? await fetchThreadConversation(
+            item,
+            signal,
+            attached?.byThread?.get(uuid) || [],
+            attached?.toRow,
+          )
         : await fetchConversation(orgId, uuid, signal);
 
       const branch = activeBranchMessages(full);

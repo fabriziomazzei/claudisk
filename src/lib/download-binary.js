@@ -128,6 +128,8 @@ export function resolveAttachmentDownloadUrls(file, orgId, chatUuid) {
 
   const uuid = file?.file_uuid || file?.uuid;
   if (uuid && orgId) {
+    // L'indirizzo che usa l'anteprima di claude.ai, anche per i file Office.
+    push(`/api/organizations/${orgId}/files/${uuid}/contents`);
     const base = `/api/${orgId}/files/${uuid}`;
     push(base);
     push(`${base}?download=1`);
@@ -153,9 +155,27 @@ export function resolveAttachmentDownloadUrls(file, orgId, chatUuid) {
 }
 
 /**
- * Prova più URL in ordine; su 404 passa al successivo.
+ * I primi byte corrispondono al tipo dichiarato dal nome? Evita di salvare una
+ * pagina di errore o un'anteprima come se fosse il documento.
+ * @param {string} fileName
+ * @param {ArrayBuffer} buffer
+ */
+export function looksLike(fileName, buffer) {
+  const ext = String(fileName || "").toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || "";
+  const head = [...new Uint8Array(buffer, 0, Math.min(4, buffer.byteLength))]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  if (/^(docx|xlsx|pptx|zip)$/.test(ext)) {
+    // d0cf11e0: documento Office protetto da password.
+    return head.startsWith("504b") || head === "d0cf11e0";
+  }
+  return true;
+}
+
+/**
+ * Prova più URL in ordine; su 404 o contenuto inatteso passa al successivo.
  * @param {string[]} urls
- * @param {{ signal?: AbortSignal }} [opts]
+ * @param {{ signal?: AbortSignal, fileName?: string }} [opts]
  * @returns {Promise<ArrayBuffer>}
  */
 export async function fetchBinaryFromCandidates(urls, opts = {}) {
@@ -170,12 +190,14 @@ export async function fetchBinaryFromCandidates(urls, opts = {}) {
   let lastErr = null;
   for (const url of list) {
     try {
-      return await fetchBinaryWithRetry(url, opts);
+      const buffer = await fetchBinaryWithRetry(url, opts);
+      if (looksLike(opts.fileName, buffer)) return buffer;
+      lastErr = new Error("Il contenuto ricevuto non corrisponde al tipo di file");
     } catch (err) {
       if (err?.name === "AbortError") throw err;
-      lastErr = err instanceof Error ? err : new Error(String(err));
-      if (err?.status === 404) continue;
-      throw lastErr;
+      const error = err instanceof Error ? err : new Error(String(err));
+      if (err?.status !== 404) throw error;
+      lastErr ??= error;
     }
   }
   throw lastErr || new Error("Download fallito");

@@ -177,18 +177,19 @@ export async function openChannelFile(channelId, entry, signal) {
 
 /**
  * Elenco con cursore facoltativo. `complete` è false se restano voci non lette.
- * Se la risposta è troncata ma senza cursore, prova i due modi usati da altri
- * elenchi (before, offset): vale solo quello che porta voci nuove.
  * @param {string} path
+ * @param {number} limit
  * @param {AbortSignal} [signal]
  */
-async function listPaged(path, signal) {
+async function listPaged(path, limit, signal) {
   const items = [];
   const seen = new Set();
-  const read = async (extra) => {
+  let cursor = "";
+  for (let page = 0; page < PAGE_LIMIT; page += 1) {
     throwIfAborted(signal);
     await gap(signal);
-    const query = new URLSearchParams({ limit: "100", ...extra });
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (cursor) query.set("cursor", cursor);
     const body = await claudeFetchJson(`${path}?${query}`, { signal });
     const batch = [body?.data, body?.memories, body].find(Array.isArray);
     if (!batch) throw new Error("Elenco: forma inattesa");
@@ -201,37 +202,20 @@ async function listPaged(path, signal) {
       fresh += 1;
     }
     const next = body?.next_cursor || body?.cursor || body?.pagination?.next_cursor || "";
-    return { fresh, next, more: Boolean(next || body?.truncated || body?.has_more) };
-  };
-
-  const last = () => items.at(-1)?.file_id || items.at(-1)?.id || items.at(-1)?.memory_id || "";
-  const guesses = [() => ({ before: last() }), () => ({ offset: String(items.length) })];
-  let page = await read({});
-  for (let n = 0; page.more && n < PAGE_LIMIT; n += 1) {
-    if (page.next) {
-      page = await read({ cursor: page.next });
-      if (!page.fresh) break;
-      continue;
-    }
-    if (!guesses.length || !items.length) break;
-    try {
-      const following = await read(guesses[0]());
-      if (following.fresh) page = following;
-      else guesses.shift();
-    } catch (err) {
-      if (err?.name === "AbortError") throw err;
-      guesses.shift();
-    }
+    if (!next && !body?.truncated && !body?.has_more) return { items, complete: true };
+    if (!next || !fresh || next === cursor) break;
+    cursor = next;
   }
-  return { items, complete: !page.more };
+  return { items, complete: false };
 }
 
+/** 200 è il massimo accettato, e non esiste una pagina successiva. */
 export function listChannelAttachments(channelId, signal) {
-  return listPaged(`/v1/code/channels/${channelId}/attachments`, signal);
+  return listPaged(`/v1/code/channels/${channelId}/attachments`, 200, signal);
 }
 
 export function listChannelMemories(channelId, signal) {
-  return listPaged(`/v1/code/memory/channel/${channelId}/memories`, signal);
+  return listPaged(`/v1/code/memory/channel/${channelId}/memories`, 100, signal);
 }
 
 export async function fetchChannelMemory(channelId, memoryId, signal) {

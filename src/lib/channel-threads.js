@@ -105,32 +105,66 @@ function messageText(message) {
   return body;
 }
 
+/** Stati dei thread: senza `status` l'elenco ne dà solo i primi di ogni gruppo. */
+const THREAD_STATUSES = ["needs_input", "failed", "working", "idle", "resolved", "archived"];
+
+/** Stato di una sezione, qualunque sia il nome del campo che lo contiene. */
+function sectionStatus(section) {
+  return Object.values(section || {}).find((v) => THREAD_STATUSES.includes(v)) || "";
+}
+
+function sectionIsComplete(section) {
+  const rows = Object.values(section || {}).find(Array.isArray) || [];
+  return Number.isFinite(section?.count) && rows.length >= section.count;
+}
+
 /**
+ * Tutti i thread di un canale, anche risolti e archiviati. La prima chiamata dà
+ * le sezioni con il loro `count`; quelle incomplete si leggono per stato, a
+ * pagine. `truncated` non è affidabile e non viene usato.
  * @param {string} channelId
  * @param {AbortSignal} [signal]
+ * @returns {Promise<{ threads: any[], shape: string, errors: any[] }>}
  */
 export async function listChannelThreads(channelId, signal) {
   const map = new Map();
-  let shape = "";
-  let cursor = "";
-
-  for (let page = 0; page < 10; page += 1) {
-    throwIfAborted(signal);
-    if (page > 0) await gap(signal);
-    const query = new URLSearchParams({ limit: "100" });
-    if (cursor) query.set("cursor", cursor);
+  const errors = [];
+  const read = async (params) => {
+    const query = new URLSearchParams({ limit: "100", ...params });
     const body = await claudeFetchJson(
       `/v1/code/channels/${channelId}/threads?${query}`,
-      { signal, maxAttempts: 1 },
+      { signal, maxAttempts: 2 },
     );
-    if (!shape) shape = describeBody(body);
     walkThreads(body?.sections ?? body, map, 0);
-    const next = body?.next_cursor || body?.cursor || body?.pagination?.next_cursor || "";
-    if (!next || next === cursor || !body?.truncated) break;
-    cursor = next;
+    return body;
+  };
+
+  const first = await read({});
+  const sections = Array.isArray(first?.sections) ? first.sections : [];
+  const done = new Set(sections.filter(sectionIsComplete).map(sectionStatus));
+
+  for (const status of THREAD_STATUSES) {
+    if (done.has(status)) continue;
+    try {
+      let cursor = "";
+      for (let page = 0; page < 100; page += 1) {
+        throwIfAborted(signal);
+        await gap(signal);
+        const body = await read(cursor ? { status, cursor } : { status });
+        const own = Array.isArray(body?.sections)
+          ? body.sections.find((x) => sectionStatus(x) === status) || body.sections[0]
+          : null;
+        const next = body?.next_cursor || own?.next_cursor || "";
+        if (!next || next === cursor) break;
+        cursor = next;
+      }
+    } catch (err) {
+      if (err?.name === "AbortError") throw err;
+      errors.push(err);
+    }
   }
 
-  return { threads: [...map.values()], shape };
+  return { threads: [...map.values()], shape: describeBody(first), errors };
 }
 
 /**
@@ -157,6 +191,10 @@ export async function listChannelThreadItems(projects, opts = {}) {
       const page = await listChannelThreads(channelId, signal);
       threads = page.threads;
       if (!shape) shape = page.shape;
+      if (page.errors.length) {
+        failed += 1;
+        onError?.(project, page.errors[0]);
+      }
     } catch (err) {
       if (err?.name === "AbortError") throw err;
       failed += 1;
@@ -265,6 +303,16 @@ export async function fetchChannelThreadMessages(channelId, threadId, signal) {
 }
 
 /**
+ * Allegati citati dentro i messaggi, per i canali con più di 200 allegati.
+ * @param {any[]} messages
+ */
+export function messageAttachments(messages) {
+  return (messages || [])
+    .flatMap((m) => (Array.isArray(m?.attachments) ? m.attachments : []))
+    .filter((a) => a?.file_id && a.filename && a.size_bytes != null);
+}
+
+/**
  * Thread già in indice che l'elenco di Claude non mostra più: è una finestra
  * recente, ma i thread esistono ancora e si leggono per id.
  * @param {any} index
@@ -347,12 +395,17 @@ export function threadToConversation(messages, item, attachments = []) {
  * @param {any} item
  * @param {AbortSignal} [signal]
  * @param {any[]} [attachments]
+ * @param {((raw: any) => any) | null} [toRow] converte un allegato trovato nei messaggi
  */
-export async function fetchThreadConversation(item, signal, attachments = []) {
+export async function fetchThreadConversation(item, signal, attachments = [], toRow = null) {
   const messages = await fetchChannelThreadMessages(
     item.channel_id,
     item.uuid,
     signal,
   );
-  return threadToConversation(messages, item, attachments);
+  const known = new Set(attachments.map((a) => a.file_uuid));
+  const extra = toRow
+    ? messageAttachments(messages).filter((a) => !known.has(a.file_id)).map(toRow)
+    : [];
+  return threadToConversation(messages, item, [...attachments, ...extra]);
 }

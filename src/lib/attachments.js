@@ -234,7 +234,7 @@ export async function captureMessageAttachments(conversation, branch, opts) {
           await gap(signal);
           const buffer = raw.download
             ? await raw.download(signal)
-            : await fetchBinaryFromCandidates(urls, { signal });
+            : await fetchBinaryFromCandidates(urls, { signal, fileName: displayName });
           if (maxAttachmentBytes > 0 && buffer.byteLength > maxAttachmentBytes) {
             stats.attachments_skipped_size += 1;
             links.push({ name: displayName, note: tooBig, messageUuid: msg.uuid });

@@ -2,6 +2,13 @@
 
 All notable changes to ClauDisk are documented here.
 
+## [1.13.0] - 2026-12-26
+
+### Fixed
+- Channel projects listed only a few conversations per status: the rest were missing with no error. ClauDisk now reads every status, including resolved and archived, page by page.
+- Office attachments that failed with HTTP 404 are downloaded from the address claude.ai uses for its preview. The content is checked before saving.
+- Up to 200 attachments per channel are listed instead of 100. For channels with more, ClauDisk also looks inside the messages.
+
 ## [1.12.0] - 2026-12-26
 
 ### Added
