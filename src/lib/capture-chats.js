@@ -29,7 +29,12 @@ import {
   fetchThreadConversation,
   summarizeThreadsAgainstIndex,
   channelIdOf,
+  cmsgId,
 } from "./channel-threads.js";
+import {
+  listChannelAttachments,
+  downloadChannelAttachment,
+} from "./channel-content.js";
 
 function resolveProjectFolder(index, projectUuid, projectEmbed) {
   if (!projectUuid) return "no-project";
@@ -241,6 +246,38 @@ export async function captureConversations(root, index, orgId, options = {}) {
 
   let fetched = 0;
 
+  /** Allegati per canale, letti una volta sola: thread → allegati. */
+  const attachmentsByChannel = new Map();
+  const threadAttachments = async (channelId) => {
+    if (!attachmentsByChannel.has(channelId)) {
+      let result;
+      try {
+        const { items, complete } = await listChannelAttachments(channelId, signal);
+        if (!complete) log("Allegati del canale: elenco parziale, i più vecchi possono mancare.");
+        const byThread = new Map();
+        for (const raw of items) {
+          const root = cmsgId(raw.thread_root_id);
+          if (!root || !raw.file_id) continue;
+          const row = {
+            file_uuid: raw.file_id,
+            file_name: raw.filename,
+            size_bytes: raw.size_bytes,
+            // file_id identifica un contenuto fisso: vale come data se manca.
+            created_at: raw.created_at || raw.file_id,
+            download: (sig) => downloadChannelAttachment(channelId, raw, sig),
+          };
+          byThread.set(root, [...(byThread.get(root) || []), row]);
+        }
+        result = { byThread };
+      } catch (err) {
+        if (err?.name === "AbortError") throw err;
+        result = { error: err?.message || String(err) };
+      }
+      attachmentsByChannel.set(channelId, result);
+    }
+    return attachmentsByChannel.get(channelId);
+  };
+
   for (let i = 0; i < list.length; i += 1) {
     throwIfAborted(signal);
     await pauseGate();
@@ -304,8 +341,20 @@ export async function captureConversations(root, index, orgId, options = {}) {
       log(`[${i + 1}/${list.length}] Catturo ${item.channel_id ? "thread" : "chat"}: ${displayTitle} (${uuid.slice(0, 8)}…)`);
       await pauseGate();
       await gap(signal);
+      const attached = item.channel_id
+        ? await threadAttachments(item.channel_id)
+        : null;
+      if (attached?.error) {
+        // Il testo si salva comunque; "Riprova" ricattura questo thread.
+        stats.errors.push({
+          kind: "chat",
+          id: uuid,
+          title: `${displayTitle}: allegati`,
+          message: attached.error,
+        });
+      }
       const full = item.channel_id
-        ? await fetchThreadConversation(item, signal)
+        ? await fetchThreadConversation(item, signal, attached?.byThread?.get(uuid) || [])
         : await fetchConversation(orgId, uuid, signal);
 
       const branch = activeBranchMessages(full);

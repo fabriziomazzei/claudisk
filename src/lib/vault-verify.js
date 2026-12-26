@@ -38,7 +38,7 @@ async function walkChatMarkdown(root, signal) {
       } else if (handle.kind === "file" && name.endsWith(".md")) {
         const parts = path.split("/");
         const inChats =
-          parts.length >= 2 && parts[parts.length - 2] === "chats";
+          parts.length === 3 && parts[1] === "chats";
         if (!inChats) continue;
         try {
           const file = await handle.getFile();

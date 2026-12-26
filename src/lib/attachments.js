@@ -74,7 +74,7 @@ export async function captureMessageAttachments(conversation, branch, opts) {
 
   for (const msg of branch) {
     if (msg?.truncated === true) continue;
-    if (msg?.sender !== "human") continue;
+    if (msg?.sender !== "human" && !msg?.has_thread_files) continue;
 
     const items = [
       ...(Array.isArray(msg.attachments) ? msg.attachments.map((a) => ({ kind: "attachment", raw: a })) : []),
@@ -178,8 +178,8 @@ export async function captureMessageAttachments(conversation, branch, opts) {
       } else if (stubOnly) {
         stats.attachments_stubbed += 1;
       } else {
-        const urls = resolveAttachmentDownloadUrls(raw, orgId);
-        if (urls.length === 0) {
+        const urls = raw.download ? [] : resolveAttachmentDownloadUrls(raw, orgId);
+        if (!raw.download && urls.length === 0) {
           stats.errors.push({
             kind: "attachment",
             id: String(id),
@@ -191,7 +191,9 @@ export async function captureMessageAttachments(conversation, branch, opts) {
         }
         try {
           await gap(signal);
-          const buffer = await fetchBinaryFromCandidates(urls, { signal });
+          const buffer = raw.download
+            ? await raw.download(signal)
+            : await fetchBinaryFromCandidates(urls, { signal });
           if (maxAttachmentBytes > 0 && buffer.byteLength > maxAttachmentBytes) {
             stats.attachments_skipped_size += 1;
             onLog(

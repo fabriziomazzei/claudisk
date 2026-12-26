@@ -7,7 +7,7 @@
 import { readTextFile, writeTextFile } from "./fs-write.js";
 
 /** Bump quando cambia il contratto delle guide. */
-export const GUIDE_VERSION = 5;
+export const GUIDE_VERSION = 6;
 
 const MARKER_RE = /^<!--\s*(?:claude-mirror-guide|claudisk-guide):\s*(\d+)\s*-->/;
 
@@ -81,7 +81,8 @@ Rispondere a domande che attraversano **uno o più progetti** senza fare da post
     ├── INDICE.md
     ├── _progetto.md   ← nome, descrizione, prompt_template
     ├── chats/         ← conversazioni markdown
-    ├── knowledge/     ← documenti e file di progetto
+    ├── knowledge/     ← documenti e file di progetto (anche in sottocartelle)
+    ├── memoria/       ← appunti di Claude sul progetto (se presenti; non sono documenti dell'utente)
     ├── artifacts/     ← artefatti generati nelle chat
     └── attachments/   ← allegati dei messaggi umani
 \`\`\`

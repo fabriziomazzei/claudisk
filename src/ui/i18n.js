@@ -36,7 +36,7 @@ export const MESSAGES = {
       "Soft-deleted files older than this are removed automatically after each sync. Default 30 days balances recovery and privacy.",
     "settings.maxAttachment": "Skip attachments larger than",
     "settings.maxAttachmentHint":
-      "Large binaries stay out of the vault. Applies when message attachments are enabled.",
+      "Large binaries stay out of the vault. Applies to message attachments and to files of channel projects.",
     "setup.title": "Connect a folder",
     "setup.body":
       "Choose the local folder where ClauDisk will write projects, chats, and indexes. Open Settings and finish setup.",
@@ -240,7 +240,7 @@ export const MESSAGES = {
       "I file soft-deleted più vecchi di questa soglia vengono rimossi dopo ogni sync. Default 30 giorni: recupero e privacy.",
     "settings.maxAttachment": "Salta allegati più grandi di",
     "settings.maxAttachmentHint":
-      "I binari grandi restano fuori dal vault. Vale se gli allegati messaggio sono attivi.",
+      "I binari grandi restano fuori dal vault. Vale per gli allegati dei messaggi e per i file dei progetti su canale.",
     "setup.title": "Collega una cartella",
     "setup.body":
       "Scegli la cartella locale dove ClauDisk scriverà progetti, chat e indici. Apri Impostazioni e completa il collegamento.",

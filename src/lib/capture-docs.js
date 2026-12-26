@@ -22,75 +22,16 @@ import {
   writeTextFile,
   writeJsonFile,
   writeBinaryFile,
+  readTextFile,
 } from "./fs-write.js";
-import { softDeleteRelativePath } from "./fs-path.js";
+import { claimedNames, removeStaleEntries } from "./index-names.js";
+import { captureChannelContent } from "./capture-channel.js";
+import { fetchChannelInstructions } from "./channel-content.js";
 import { isStrictlyNewer } from "./index-store.js";
 import {
   fetchBinaryFromCandidates,
   resolveProjectFileDownloadUrls,
 } from "./download-binary.js";
-
-/**
- * Elementi in indice ma non più nel progetto su Claude: file in _deleted/,
- * voce tolta dall'indice. Se il percorso è condiviso con un altro elemento
- * (vecchie collisioni di nome) il file resta dov'è.
- * @param {FileSystemDirectoryHandle} root
- * @param {Record<string, any>} section docs o files dell'indice
- * @param {Record<string, any>[]} sections tutte le sezioni che condividono knowledge/
- * @param {string} projectId
- * @param {Set<string>} liveIds
- * @param {(s: string) => void} log
- * @returns {Promise<string[]>} nomi dei file spostati
- */
-async function removeStaleEntries(root, section, sections, projectId, liveIds, log) {
-  const moved = [];
-  for (const [id, entry] of Object.entries(section)) {
-    if (entry?.project_uuid !== projectId || liveIds.has(id)) continue;
-    const path = entry.percorso;
-    const shared = sections.some((s) =>
-      Object.values(s).some(
-        (e) => e !== entry && e?.percorso?.toLowerCase() === path?.toLowerCase(),
-      ),
-    );
-    if (path && !shared) {
-      try {
-        await softDeleteRelativePath(root, path);
-        moved.push(path.split("/").pop());
-        log(`Eliminato su Claude, spostato in _deleted/: ${path}`);
-      } catch (err) {
-        // File già assente dal disco: resta solo da togliere la voce.
-        if (!String(err?.message).startsWith("Origine assente")) {
-          log(`Impossibile spostare ${path}: ${err?.message || err}`);
-          continue;
-        }
-      }
-    }
-    delete section[id];
-  }
-  return moved;
-}
-
-/**
- * Nomi già assegnati in knowledge/. Se due elementi puntano allo stesso file
- * (vecchie collisioni), il primo tiene il nome e tutti vanno riscritti.
- * @param {Record<string, any>[]} sections
- * @param {string} prefix
- */
-function claimedNames(sections, prefix) {
-  /** @type {Map<string, string>} */
-  const owner = new Map();
-  /** @type {Set<string>} */
-  const collided = new Set();
-  for (const section of sections) {
-    for (const [id, entry] of Object.entries(section)) {
-      if (!entry?.percorso?.startsWith(prefix)) continue;
-      const name = entry.percorso.slice(prefix.length).toLowerCase();
-      if (owner.has(name)) collided.add(name);
-      else owner.set(name, id);
-    }
-  }
-  return { owner, collided };
-}
 
 /**
  * @param {FileSystemDirectoryHandle} root
@@ -102,6 +43,7 @@ function claimedNames(sections, prefix) {
  *   onlyProjectIds?: string[],
  *   skipProjectsByUpdatedAt?: boolean,
  *   captureProjectFiles?: boolean,
+ *   maxFileBytes?: number,
  *   saveRawJson?: boolean,
  *   onLog?: (s: string) => void,
  *   progress?: { beginPhase: Function, step: Function },
@@ -115,6 +57,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
     onlyProjectIds = null,
     skipProjectsByUpdatedAt = true,
     captureProjectFiles = true,
+    maxFileBytes = 0,
     saveRawJson = false,
     onLog = () => {},
     progress = null,
@@ -211,11 +154,29 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
 
     try {
       log(`[${i + 1}/${projects.length}] Meta: ${label}`);
-      // Progetto nato come canale: niente meta/docs/file su /projects.
+      // Progetto nato come canale: /projects non lo conosce, si legge dal canale.
       const channelOnly = Boolean(summary.channel_only);
       if (!channelOnly) await gap(signal);
+      let instructions = null;
+      if (channelOnly) {
+        try {
+          await gap(signal);
+          instructions = await fetchChannelInstructions(summary.channel_id, signal);
+          if (instructions == null) log(`Istruzioni assenti nella risposta: ${label}`);
+        } catch (err) {
+          if (err?.name === "AbortError") throw err;
+          const message = err?.message || String(err);
+          stats.errors.push({
+            kind: "project",
+            id: projectId,
+            title: `${label}: istruzioni`,
+            message,
+          });
+          log(`Errore istruzioni ${label}: ${message}`);
+        }
+      }
       const meta = channelOnly
-        ? summary
+        ? { ...summary, prompt_template: instructions || "" }
         : await fetchProjectMeta(orgId, projectId, signal);
       const currentUpdated = meta.updated_at || null;
       const prevProject = projectsIndex[projectId];
@@ -241,11 +202,18 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
           );
 
       const projectDir = await ensureDir(root, folderName);
-      await writeTextFile(
-        projectDir,
-        "_progetto.md",
-        buildProgettoMarkdown(meta),
-      );
+      // Istruzioni del canale non lette: tieni il file con quelle vecchie.
+      const keepOld =
+        channelOnly &&
+        instructions == null &&
+        (await readTextFile(projectDir, "_progetto.md")) != null;
+      if (!keepOld) {
+        await writeTextFile(
+          projectDir,
+          "_progetto.md",
+          buildProgettoMarkdown(meta),
+        );
+      }
 
       projectsIndex[projectId] = {
         uuid: projectId,
@@ -256,10 +224,27 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
         // il prossimo aggiornamento deve riprovare questo progetto.
         updated_at: channelOnly || wouldSkip ? currentUpdated : null,
         visto_il: new Date().toISOString(),
+        ...(channelOnly
+          ? { contenuti_visti_il: prevProject?.contenuti_visti_il || null }
+          : {}),
       };
 
       if (channelOnly) {
-        stats.projects_skipped += 1;
+        const ok = await captureChannelContent(root, index, summary, {
+          folderName,
+          force,
+          signal,
+          captureFiles: captureProjectFiles,
+          maxBytes: maxFileBytes,
+          stats,
+          log,
+          pauseGate,
+        });
+        if (ok && captureProjectFiles) {
+          projectsIndex[projectId].contenuti_visti_il =
+            summary.last_activity_at || null;
+        }
+        stats.projects += 1;
         continue;
       }
 

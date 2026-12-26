@@ -15,6 +15,24 @@
 /** @type {WhatsNewRelease[]} */
 export const WHATS_NEW = [
   {
+    version: "1.6.0",
+    date: "2026-12-26",
+    title: {
+      en: "New projects, copied in full",
+      it: "Progetti nuovi, copiati per intero",
+    },
+    bullets: {
+      en: [
+        "Projects created as channels now include instructions, files with their folders, and project memory",
+        "Attachments of channel threads are saved too, if attachments are enabled. Run a Full sync once for threads already saved",
+      ],
+      it: [
+        "I progetti nati come canali ora includono istruzioni, file con le loro cartelle e memoria del progetto",
+        "Si salvano anche gli allegati dei thread, se gli allegati sono attivi. Fai un Sync completo una volta per i thread già salvati",
+      ],
+    },
+  },
+  {
     version: "1.5.0",
     date: "2026-12-26",
     title: {

@@ -110,6 +110,7 @@ export async function runFullCapture(root, options = {}) {
     onlyProjectIds,
     skipProjectsByUpdatedAt: true,
     captureProjectFiles: settings.captureProjectFiles !== false,
+    maxFileBytes: Math.max(0, Number(settings.maxAttachmentMb) || 0) * 1024 * 1024,
     saveRawJson: settings.saveRawJson === true,
     onLog,
     progress,

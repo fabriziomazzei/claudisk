@@ -1,0 +1,242 @@
+/**
+ * Contenuti dei progetti nati come canali: file in knowledge/ (con le loro
+ * cartelle) e memoria del progetto in memoria/.
+ */
+
+import { gap, throwIfAborted } from "./api.js";
+import {
+  listChannelFiles,
+  openChannelFile,
+  listChannelMemories,
+  fetchChannelMemory,
+} from "./channel-content.js";
+import { artifactFileName } from "./artifacts.js";
+import { writeTextAt, writeBinaryAt } from "./fs-path.js";
+import { isStrictlyNewer } from "./index-store.js";
+import { claimedNames, removeStaleEntries } from "./index-names.js";
+import { sanitizeFileName, sha256Hex, uniquifyFileName } from "./names.js";
+
+/** Percorso del canale → percorso sicuro su disco, cartelle comprese. */
+export function safeRelativePath(path) {
+  const parts = String(path || "")
+    .split("/")
+    .filter((p) => p && p !== "." && p !== "..");
+  const name = artifactFileName(parts.pop() || "", 1);
+  const dirs = parts.map((p) => (p.toLowerCase() === ".git" ? "git" : sanitizeFileName(p)));
+  return [...dirs, name].join("/");
+}
+
+/**
+ * Assegna i percorsi sotto un prefisso: chi ha già un nome lo tiene, gli altri
+ * ne ricevono uno libero.
+ */
+function pathAllocator(sections, prefix) {
+  const { owner } = claimedNames(sections, prefix);
+  const used = new Set(owner.keys());
+  return (id, entry, sourcePath) => {
+    if (entry?.percorso?.startsWith(prefix)) {
+      const own = entry.percorso.slice(prefix.length);
+      if (owner.get(own.toLowerCase()) === id) return entry.percorso;
+    }
+    const relative = safeRelativePath(sourcePath);
+    const cut = relative.lastIndexOf("/") + 1;
+    const dir = relative.slice(0, cut);
+    const taken = new Set(
+      [...used]
+        .filter((n) => n.startsWith(dir.toLowerCase()))
+        .map((n) => n.slice(dir.length)),
+    );
+    const name = uniquifyFileName(relative.slice(cut), taken);
+    used.add(`${dir}${name}`.toLowerCase());
+    return `${prefix}${dir}${name}`;
+  };
+}
+
+/**
+ * @param {FileSystemDirectoryHandle} root
+ * @param {any} index
+ * @param {any} project riga di listAllProjects con channel_only
+ * @param {{
+ *   folderName: string,
+ *   force: boolean,
+ *   signal?: AbortSignal,
+ *   captureFiles: boolean,
+ *   maxBytes: number,
+ *   stats: any,
+ *   log: (s: string) => void,
+ *   pauseGate: () => Promise<void>,
+ * }} opts
+ * @returns {Promise<boolean>} true se tutto è stato letto
+ */
+export async function captureChannelContent(root, index, project, opts) {
+  const { stats, log, signal, captureFiles } = opts;
+  let ok = true;
+
+  const fail = (title, err, kind = "project") => {
+    if (err?.name === "AbortError") throw err;
+    // Un 404 su un singolo file è definitivo: non riprova a ogni aggiornamento.
+    if (kind === "project" || err?.status !== 404) ok = false;
+    const message = err?.message || String(err);
+    stats.errors.push({ kind, id: project.uuid, title, message });
+    log(`Errore su ${title}: ${message}`);
+  };
+
+  if (captureFiles) {
+    try {
+      await captureFilesOf(root, index, project, opts, fail);
+    } catch (err) {
+      fail(`${project.name}: file`, err);
+    }
+  } else {
+    log(`File progetto saltati (impostazione off): ${project.name}`);
+  }
+
+  throwIfAborted(signal);
+  try {
+    await captureMemoryOf(root, index, project, opts, fail);
+  } catch (err) {
+    fail(`${project.name}: memoria`, err);
+  }
+  return ok;
+}
+
+async function captureFilesOf(root, index, project, opts, fail) {
+  const { folderName, force, signal, maxBytes, stats, log, pauseGate } = opts;
+  const channelId = project.channel_id;
+  const { files, complete } = await listChannelFiles(channelId, {
+    signal,
+    pauseGate,
+    onError: (path, err) => fail(`${project.name}: ${path}`, err),
+  });
+  log(`File del canale ${project.name}: ${files.length}${complete ? "" : " (elenco parziale)"}`);
+
+  const filesIndex = index.files;
+  const sections = [index.docs, filesIndex];
+  const keyOf = (file) => `${channelId}:${file.path}`;
+
+  // Lista vuota o parziale: nessuna eliminazione.
+  if (complete && files.length) {
+    const live = new Set(files.map(keyOf));
+    stats.deleted_titles.push(
+      ...(await removeStaleEntries(root, filesIndex, sections, project.uuid, live, log)),
+    );
+  }
+
+  // L'elenco non dà la data di modifica: se il progetto ha avuto attività,
+  // i file di testo già noti vengono riletti e confrontati per hash.
+  const active =
+    !project.last_activity_at ||
+    isStrictlyNewer(
+      project.last_activity_at,
+      index.projects[project.uuid]?.contenuti_visti_il,
+    );
+  const pathFor = pathAllocator(sections, `${folderName}/knowledge/`);
+
+  for (const file of files) {
+    throwIfAborted(signal);
+    await pauseGate();
+    const key = keyOf(file);
+    const prev = filesIndex[key];
+    const size = file.size_bytes ?? null;
+    const createdAt = file.created_at || null;
+    const same = prev && prev.size === size && prev.created_at === createdAt;
+    if (!force && same && !(prev.testo && active)) {
+      stats.files_skipped += 1;
+      continue;
+    }
+    if (maxBytes > 0 && Number(size) > maxBytes) {
+      stats.files_skipped += 1;
+      log(`File saltato (oltre ${Math.round(maxBytes / (1024 * 1024))} MB): ${file.path}`);
+      continue;
+    }
+
+    try {
+      await gap(signal);
+      const opened = await openChannelFile(channelId, file, signal);
+      const isText = "text" in opened;
+      const hash = isText ? await sha256Hex(opened.text) : null;
+      const percorso = pathFor(key, prev, file.path);
+      const unchanged = !force && isText && prev?.hash === hash && prev.percorso === percorso;
+      const bytes = isText
+        ? new TextEncoder().encode(opened.text).length
+        : opened.bytes.length;
+      if (unchanged) {
+        stats.files_skipped += 1;
+      } else {
+        if (isText) await writeTextAt(root, percorso, opened.text);
+        else await writeBinaryAt(root, percorso, opened.bytes);
+        stats.files_written += 1;
+        stats.files_bytes += bytes;
+        stats.files_written_titles.push(file.path);
+      }
+      filesIndex[key] = {
+        uuid: key,
+        percorso,
+        created_at: createdAt,
+        visto_il: unchanged ? prev.visto_il : new Date().toISOString(),
+        project_uuid: project.uuid,
+        tipo: "file",
+        bytes,
+        size,
+        testo: isText,
+        hash,
+      };
+    } catch (err) {
+      fail(file.path, err, "project-file");
+    }
+  }
+}
+
+async function captureMemoryOf(root, index, project, opts, fail) {
+  const { folderName, force, signal, stats, log, pauseGate } = opts;
+  const { items, complete } = await listChannelMemories(project.channel_id, signal);
+  if (!index.channel_memory || typeof index.channel_memory !== "object") {
+    index.channel_memory = {};
+  }
+  const section = index.channel_memory;
+  const idOf = (item) => String(item.id || item.memory_id);
+  if (complete && items.length) {
+    stats.deleted_titles.push(
+      ...(await removeStaleEntries(
+        root,
+        section,
+        [section],
+        project.uuid,
+        new Set(items.map(idOf)),
+        log,
+      )),
+    );
+  }
+  if (!complete) log(`Memoria di ${project.name}: elenco parziale`);
+
+  const pathFor = pathAllocator([section], `${folderName}/memoria/`);
+  for (const item of items) {
+    throwIfAborted(signal);
+    await pauseGate();
+    const id = idOf(item);
+    const prev = section[id];
+    const version = item.content_sha256 || item.updated_at || null;
+    if (!force && prev && version && prev.versione === version) continue;
+    const title = item.path || `${id}.md`;
+    try {
+      await gap(signal);
+      const content = await fetchChannelMemory(project.channel_id, id, signal);
+      if (!content && prev) throw new Error("Memoria vuota: tengo la copia su disco");
+      const percorso = pathFor(id, prev, title);
+      await writeTextAt(root, percorso, content);
+      section[id] = {
+        uuid: id,
+        percorso,
+        visto_il: new Date().toISOString(),
+        updated_at: item.updated_at || null,
+        project_uuid: project.uuid,
+        tipo: "memoria",
+        versione: version,
+      };
+      stats.docs_written += 1;
+      stats.docs_written_titles.push(title);
+    } catch (err) {
+      fail(title, err, "project-file");
+    }
+  }
+}

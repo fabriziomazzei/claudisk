@@ -2,6 +2,19 @@
 
 All notable changes to ClauDisk are documented here.
 
+## [1.6.0] - 2026-12-26
+
+### Added
+- Projects created as channels are now copied in full: instructions (`_progetto.md`), files with their folders (`knowledge/`) and project memory (`memoria/`). Before, only their threads were saved.
+- Attachments of channel threads, using the existing attachment options. Threads already saved need one Full sync.
+
+### Changed
+- The MB limit also applies to files of channel projects.
+- `AGENTS.md` describes the `memoria/` folder.
+
+### Known limits
+- Claude does not expose a modified date for channel files. Text files are re-read when the project has new activity; a PDF or other binary changed without a new size or date needs a Full sync.
+
 ## [1.5.0] - 2026-12-26
 
 ### Added

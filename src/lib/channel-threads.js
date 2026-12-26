@@ -25,7 +25,7 @@ function threadTitle(item) {
   return String(item?.id || "thread");
 }
 
-function cmsgId(value) {
+export function cmsgId(value) {
   if (typeof value !== "string" || !value.startsWith("cmsg_")) return "";
   const clean = value.replace(/(?:\.\d+)+$/, "");
   return /^cmsg_[A-Za-z0-9]+$/.test(clean) ? clean : "";
@@ -268,8 +268,9 @@ export async function fetchChannelThreadMessages(channelId, threadId, signal) {
  * Normalizza i messaggi del thread nel formato che conversationToMarkdown già legge.
  * @param {any[]} messages
  * @param {any} item
+ * @param {any[]} [attachments] allegati del thread, nel formato di attachments.js
  */
-export function threadToConversation(messages, item) {
+export function threadToConversation(messages, item, attachments = []) {
   const ordered = [...(messages || [])].sort((a, b) => {
     const am = Date.parse(a?.created_at || "");
     const bm = Date.parse(b?.created_at || "");
@@ -297,6 +298,12 @@ export function threadToConversation(messages, item) {
     });
   }
 
+  // L'elenco allegati indica il thread, non il messaggio: vanno sul primo.
+  if (attachments.length && chatMessages.length) {
+    chatMessages[0].files = attachments;
+    chatMessages[0].has_thread_files = true;
+  }
+
   const leaf = chatMessages[chatMessages.length - 1];
   const channelId = item.channel_id;
   return {
@@ -320,12 +327,13 @@ export function threadToConversation(messages, item) {
 /**
  * @param {any} item
  * @param {AbortSignal} [signal]
+ * @param {any[]} [attachments]
  */
-export async function fetchThreadConversation(item, signal) {
+export async function fetchThreadConversation(item, signal, attachments = []) {
   const messages = await fetchChannelThreadMessages(
     item.channel_id,
     item.uuid,
     signal,
   );
-  return threadToConversation(messages, item);
+  return threadToConversation(messages, item, attachments);
 }

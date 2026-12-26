@@ -88,9 +88,22 @@ function mergeSignals(timeoutMs, outer) {
 
 /**
  * @param {string} path
- * @param {{ maxAttempts?: number, signal?: AbortSignal }} [opts]
+ * @param {{ maxAttempts?: number, signal?: AbortSignal, method?: string, body?: any, headers?: Record<string, string> }} [opts]
  */
-export async function claudeFetchJson(path, opts = {}) {
+export function claudeFetchJson(path, opts = {}) {
+  return claudeFetch(path, opts, (res) => res.json());
+}
+
+/** Come claudeFetchJson, ma restituisce i byte della risposta. */
+export function claudeFetchBytes(path, opts = {}) {
+  return claudeFetch(
+    path,
+    { ...opts, headers: { Accept: "*/*", ...(opts.headers || {}) } },
+    (res) => res.arrayBuffer(),
+  );
+}
+
+async function claudeFetch(path, opts, read) {
   const maxAttempts = opts.maxAttempts ?? maxRetriesDefault;
   let attempt = 0;
 
@@ -108,23 +121,28 @@ export async function claudeFetchJson(path, opts = {}) {
         headers["anthropic-version"] = "2023-06-01";
       }
 
+      if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+
       const res = await fetch(`${BASE}${path}`, {
-        method: "GET",
+        method: opts.method || "GET",
         credentials: "include",
         signal: merged.signal,
         headers,
+        ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
       });
 
       if (res.ok) {
-        return await res.json();
+        return await read(res);
       }
 
       const retriable = shouldRetryStatus(res.status);
       const bodyText = await res.text().catch(() => "");
       if (!retriable || attempt >= maxAttempts) {
-        throw new Error(
+        const httpErr = new Error(
           `HTTP ${res.status} su ${path}${bodyText ? `: ${bodyText.slice(0, 180)}` : ""}`,
         );
+        httpErr.status = res.status;
+        throw httpErr;
       }
     } catch (err) {
       if (err?.name === "AbortError") {
@@ -238,6 +256,7 @@ export async function listAllProjects(orgId, onPage, signal, opts = {}) {
       description: channel.topic || "",
       created_at: channel.created_at || null,
       updated_at: channel.updated_at || channel.created_at || null,
+      last_activity_at: channel.last_activity_at || null,
       archived_at: channel.archived_at || null,
       channel_id: channel.id,
       channel_only: true,
