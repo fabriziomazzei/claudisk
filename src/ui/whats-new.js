@@ -15,6 +15,24 @@
 /** @type {WhatsNewRelease[]} */
 export const WHATS_NEW = [
   {
+    version: "1.7.1",
+    date: "2026-12-26",
+    title: {
+      en: "Chat attachments",
+      it: "Allegati delle chat",
+    },
+    bullets: {
+      en: [
+        "Office files and text attachments that failed to download are now fetched another way",
+        "Retry works for failed attachments too, without a Full sync",
+      ],
+      it: [
+        "I file Office e i testi allegati che non si scaricavano ora seguono un'altra strada",
+        "Riprova funziona anche per gli allegati falliti, senza rifare il Sync completo",
+      ],
+    },
+  },
+  {
     version: "1.7.0",
     date: "2026-12-26",
     title: {

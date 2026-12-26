@@ -56,7 +56,7 @@ export async function captureMessageAttachments(conversation, branch, opts) {
     attachments_stubbed: 0,
     attachments_skipped_size: 0,
     bytes_written: 0,
-    errors: /** @type {{ kind: string, id: string, title: string, message: string }[]} */ ([]),
+    errors: /** @type {{ kind: string, id: string, chat_id?: string, title: string, message: string }[]} */ ([]),
   };
 
   const usedNames = new Set();
@@ -99,10 +99,15 @@ export async function captureMessageAttachments(conversation, branch, opts) {
       const createdAt = raw.created_at || null;
       const relativePath = `${projectFolder}/attachments/${chatUuid}/`;
 
+      const urls = raw.download
+        ? []
+        : resolveAttachmentDownloadUrls(raw, orgId, chatUuid);
+      const isTxt = String(raw.file_type || "").toLowerCase() === "txt";
+      // Senza un indirizzo di download, il testo estratto è tutto ciò che c'è.
       const isTxtInline =
         item.kind === "attachment" &&
-        String(raw.file_type || "").toLowerCase() === "txt" &&
-        raw.extracted_content != null;
+        raw.extracted_content != null &&
+        (isTxt || (urls.length === 0 && String(raw.extracted_content) !== ""));
 
       const unchanged =
         !force &&
@@ -128,12 +133,15 @@ export async function captureMessageAttachments(conversation, branch, opts) {
       }
 
       let fileName;
-      if (prev?.percorso?.startsWith(relativePath)) {
+      if (prev?.percorso?.startsWith(relativePath) && !(isTxtInline && prev.stub)) {
         fileName = prev.percorso.slice(relativePath.length);
         usedNames.add(fileName.toLowerCase());
       } else if (isTxtInline) {
         fileName = uniquifyFileName(
-          ensureExtension(displayName, ".txt"),
+          // Il testo di un documento non è il documento: "x.docx.txt".
+          /\.(pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|epub)$/i.test(displayName)
+            ? `${sanitizeFileName(displayName)}.txt`
+            : ensureExtension(displayName, ".txt"),
           usedNames,
         );
       } else {
@@ -178,11 +186,11 @@ export async function captureMessageAttachments(conversation, branch, opts) {
       } else if (stubOnly) {
         stats.attachments_stubbed += 1;
       } else {
-        const urls = raw.download ? [] : resolveAttachmentDownloadUrls(raw, orgId);
         if (!raw.download && urls.length === 0) {
           stats.errors.push({
             kind: "attachment",
             id: String(id),
+            chat_id: chatUuid,
             title: displayName,
             message: "Nessun URL di download",
           });
@@ -211,6 +219,7 @@ export async function captureMessageAttachments(conversation, branch, opts) {
           stats.errors.push({
             kind: "attachment",
             id: String(id),
+            chat_id: chatUuid,
             title: displayName,
             message,
           });

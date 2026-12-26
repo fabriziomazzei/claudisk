@@ -95,11 +95,14 @@ export function resolveProjectFileDownloadUrls(file, orgId) {
 
 /**
  * Candidati URL per allegati messaggio (SPEC: base, senza /preview, ?download=1, /download).
+ * I file Office (blob) stanno nello spazio della conversazione: si scaricano
+ * per percorso, non per id.
  * @param {any} file
  * @param {string} orgId
+ * @param {string} [chatUuid]
  * @returns {string[]}
  */
-export function resolveAttachmentDownloadUrls(file, orgId) {
+export function resolveAttachmentDownloadUrls(file, orgId, chatUuid) {
   /** @type {string[]} */
   const out = [];
   const push = (raw) => {
@@ -124,6 +127,13 @@ export function resolveAttachmentDownloadUrls(file, orgId) {
     push(base);
     push(`${base}?download=1`);
     push(`${base}/download`);
+
+    const path = file?.path || (file?.file_name ? `/mnt/user-data/uploads/${file.file_name}` : "");
+    if (chatUuid && path) {
+      push(
+        `/api/organizations/${orgId}/conversations/${chatUuid}/wiggle/download-file?path=${encodeURIComponent(path)}`,
+      );
+    }
   }
 
   // Varianti anche su URL già noti che terminano con /preview.

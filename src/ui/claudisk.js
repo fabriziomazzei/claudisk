@@ -1623,8 +1623,11 @@ btnRetryErrors.addEventListener("click", () => {
   const chatIds = [
     ...new Set(
       lastErrors
-        .filter((e) => e.kind === "chat" || e.kind === "chat-rename")
-        .map((e) => e.id)
+        .filter(
+          (e) =>
+            e.kind === "chat" || e.kind === "chat-rename" || e.kind === "attachment",
+        )
+        .map((e) => (e.kind === "attachment" ? e.chat_id : e.id))
         .filter(Boolean),
     ),
   ];

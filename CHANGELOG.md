@@ -2,6 +2,13 @@
 
 All notable changes to ClauDisk are documented here.
 
+## [1.7.1] - 2026-12-26
+
+### Fixed
+- Office files uploaded in a chat (xlsx, docx, pptx) failed with HTTP 404. ClauDisk now also tries the conversation's own file address.
+- Text attachments without a download address (transcripts, code) are saved from the text Claude returns. For a document such as `x.docx` only the text is available, saved as `x.docx.txt`.
+- "Retry" also works for failed attachments: it captures only their chats again, with no Full sync.
+
 ## [1.7.0] - 2026-12-26
 
 ### Added
