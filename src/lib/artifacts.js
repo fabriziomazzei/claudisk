@@ -1,5 +1,6 @@
 /**
- * Estrazione artefatti dai tool_use create_file / write_file / update_file.
+ * Estrazione artefatti dai tool_use create_file / write_file / update_file,
+ * con le modifiche successive di str_replace.
  */
 
 import { sanitizeFileName } from "./names.js";
@@ -45,15 +46,37 @@ export function artifactFileName(sourcePath, anonIndex) {
 }
 
 /**
+ * Nome libero nella cartella della chat: "index.html", "index-2.html".
+ * Senza spazi né parentesi, che romperebbero i link markdown.
+ * @param {string} fileName
+ * @param {Set<string>} usedLower
+ */
+function uniqueArtifactName(fileName, usedLower) {
+  const ext = extensionOf(fileName);
+  const stem = ext ? fileName.slice(0, -ext.length) : fileName;
+  let candidate = fileName;
+  for (let n = 2; usedLower.has(candidate.toLowerCase()); n += 1) {
+    candidate = `${stem}-${n}${ext}`;
+  }
+  usedLower.add(candidate.toLowerCase());
+  return candidate;
+}
+
+/**
  * Raccoglie gli artefatti dal ramo attivo.
- * Stesso nome file = revisione: resta l'ultima.
+ * Stesso percorso = revisione: resta l'ultima, con le modifiche str_replace
+ * applicate. Percorsi diversi con lo stesso nome = file distinti.
  *
  * @param {any[]} branch
  */
 export function collectArtifacts(branch) {
   /** @type {Map<string, { fileName: string, content: string, sourcePath: string }>} */
-  const byFileName = new Map();
+  const byPath = new Map();
+  /** @type {Set<string>} */
+  const usedNames = new Set();
   let anon = 0;
+  /** Modifiche a file noti che non combaciano (es. file cambiato via bash). */
+  let unappliedEdits = 0;
 
   /** Occorrenze in ordine (per i riferimenti nel markdown). */
   const occurrences = [];
@@ -62,30 +85,56 @@ export function collectArtifacts(branch) {
     if (msg?.truncated === true) continue;
     for (const block of msg.content || []) {
       if (block?.type !== "tool_use") continue;
-      if (!ARTIFACT_TOOLS.has(block.name)) continue;
 
       const input = block.input || {};
+      const sourcePath = String(input.path || input.file_path || "");
+      const pathKey = sourcePath.replace(/\\/g, "/");
+
+      if (block.name === "str_replace") {
+        const file = byPath.get(pathKey);
+        if (!file) continue;
+        // Come lo strumento: vale solo se old_str compare una volta sola.
+        const parts = input.old_str ? file.content.split(String(input.old_str)) : [];
+        if (parts.length === 2) {
+          file.content = parts.join(String(input.new_str ?? ""));
+        } else {
+          unappliedEdits += 1;
+        }
+        continue;
+      }
+
+      if (!ARTIFACT_TOOLS.has(block.name)) continue;
       const rawContent = input.file_text ?? input.content;
       if (rawContent == null) continue;
 
-      const sourcePath = String(input.path || input.file_path || "");
       const needsAnon = !basename(sourcePath);
       if (needsAnon) anon += 1;
-      const fileName = artifactFileName(sourcePath, anon);
+      const key = needsAnon ? `anon:${anon}` : pathKey;
       const content = String(rawContent);
 
-      byFileName.set(fileName, { fileName, content, sourcePath });
+      let file = byPath.get(key);
+      if (file) {
+        file.content = content;
+      } else {
+        const fileName = uniqueArtifactName(
+          artifactFileName(sourcePath, anon),
+          usedNames,
+        );
+        file = { fileName, content, sourcePath };
+        byPath.set(key, file);
+      }
       occurrences.push({
         blockId: block.id || null,
-        fileName,
-        displayName: basename(sourcePath) || fileName,
+        fileName: file.fileName,
+        displayName: basename(sourcePath) || file.fileName,
       });
     }
   }
 
   return {
-    files: [...byFileName.values()],
+    files: [...byPath.values()],
     occurrences,
+    unappliedEdits,
   };
 }
 

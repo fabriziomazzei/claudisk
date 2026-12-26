@@ -74,12 +74,7 @@ Compilata dagli agenti (e da te). Non è sync automatico da Claude.
 
 | Tema | Progetti dove cercare | Note |
 | --- | --- | --- |
-| Candidature / personal branding | Career engine, Progetto Carriera | knowledge recruiter/developer |
-| Formazione / live AI | Carriere.AI, Libro - Lavora Meglio con l'AI | |
-| Sito personale | Sito web | |
-| Business rifacimento siti | Telorifaccio | a volte anche Career engine |
-| Fisco / P.IVA | Consulente Fiscale | sensibile |
-| Vita privata | Personal, Matrimonio, Casa, Budget | sensibile |
+| _Esempio: onboarding clienti_ | _Progetto A, Progetto B_ | _riga da sostituire_ |
 | Fuori progetto | no-project | solo se gli altri non bastano |
 
 Aggiungi righe quando emerge un overlap nuovo.

@@ -2,6 +2,19 @@
 
 All notable changes to ClauDisk are documented here.
 
+## [Unreleased]
+
+### Fixed
+- A chat that Claude returns without messages no longer overwrites the good copy on disk. It is reported as an error and retried on the next Update.
+- If a project's docs or files fail to download, the next Update retries that project instead of treating it as done.
+- Project docs and files deleted on Claude move to `_deleted/` and leave the indexes. If Claude returns an empty list, nothing is moved.
+- Project docs with the same name no longer overwrite each other. Existing collisions are repaired when the project is synced again.
+- Code artifacts include later `str_replace` edits, and files with the same name in different folders are kept apart (`index.html`, `index-2.html`).
+- `_health.json` is written only by a sync. A background check rewrote it every minute and erased the last sync date.
+
+### Changed
+- The starter `wiki/mappa-temi.md` contains a neutral example row.
+
 ## [1.4.0] - 2026-12-20
 
 ### Added

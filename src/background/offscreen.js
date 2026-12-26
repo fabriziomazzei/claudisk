@@ -1,20 +1,19 @@
 /**
  * Offscreen document: legge l'handle da IndexedDB (chiave "root")
- * e scrive _health.json. Nessun handle nei messaggi.
+ * e controlla che il permesso di scrittura sia ancora attivo.
+ * Non scrive su disco: _health.json appartiene al sync, e una scrittura qui
+ * ne cancellerebbe la data dell'ultimo sync riuscito.
+ * Nessun handle nei messaggi.
  */
 
-import {
-  loadDirectoryHandle,
-  queryWritePermission,
-  writeHealthProbe,
-} from "../lib/fs-store.js";
+import { loadDirectoryHandle, queryWritePermission } from "../lib/fs-store.js";
 
 const bootedAt = Date.now();
 
 /**
  * @param {string} via
  */
-async function writeFromIdb(via) {
+async function checkFromIdb(via) {
   const startedAt = new Date().toISOString();
   const aliveMs = Date.now() - bootedAt;
 
@@ -72,25 +71,17 @@ async function writeFromIdb(via) {
         ok: false,
         folder: handle.name,
         permission,
-        error: `queryPermission = "${permission}" (non granted). Scrittura saltata.`,
+        error: `queryPermission = "${permission}" (non granted).`,
       };
       console.warn("[offscreen] permission not granted", entry);
       return entry;
     }
-
-    const payload = await writeHealthProbe(handle, {
-      source: "offscreen",
-      via,
-      permission,
-      offscreen_alive_ms: aliveMs,
-    });
 
     const entry = {
       ...base,
       ok: true,
       folder: handle.name,
       permission,
-      written_at: payload.written_at,
     };
     return entry;
   } catch (err) {
@@ -101,7 +92,7 @@ async function writeFromIdb(via) {
       error: err?.message || String(err),
       errorName: err?.name,
     };
-    console.error("[offscreen] write failed", entry);
+    console.error("[offscreen] check failed", entry);
     return entry;
   }
 }
@@ -111,7 +102,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.target !== "offscreen") return;
 
   if (message.type === "offscreen-write") {
-    writeFromIdb(message.via || "unknown")
+    checkFromIdb(message.via || "unknown")
       .then(sendResponse)
       .catch((err) =>
         sendResponse({

@@ -23,11 +23,74 @@ import {
   writeJsonFile,
   writeBinaryFile,
 } from "./fs-write.js";
+import { softDeleteRelativePath } from "./fs-path.js";
 import { isStrictlyNewer } from "./index-store.js";
 import {
   fetchBinaryFromCandidates,
   resolveProjectFileDownloadUrls,
 } from "./download-binary.js";
+
+/**
+ * Elementi in indice ma non più nel progetto su Claude: file in _deleted/,
+ * voce tolta dall'indice. Se il percorso è condiviso con un altro elemento
+ * (vecchie collisioni di nome) il file resta dov'è.
+ * @param {FileSystemDirectoryHandle} root
+ * @param {Record<string, any>} section docs o files dell'indice
+ * @param {Record<string, any>[]} sections tutte le sezioni che condividono knowledge/
+ * @param {string} projectId
+ * @param {Set<string>} liveIds
+ * @param {(s: string) => void} log
+ * @returns {Promise<string[]>} nomi dei file spostati
+ */
+async function removeStaleEntries(root, section, sections, projectId, liveIds, log) {
+  const moved = [];
+  for (const [id, entry] of Object.entries(section)) {
+    if (entry?.project_uuid !== projectId || liveIds.has(id)) continue;
+    const path = entry.percorso;
+    const shared = sections.some((s) =>
+      Object.values(s).some(
+        (e) => e !== entry && e?.percorso?.toLowerCase() === path?.toLowerCase(),
+      ),
+    );
+    if (path && !shared) {
+      try {
+        await softDeleteRelativePath(root, path);
+        moved.push(path.split("/").pop());
+        log(`Eliminato su Claude, spostato in _deleted/: ${path}`);
+      } catch (err) {
+        // File già assente dal disco: resta solo da togliere la voce.
+        if (!String(err?.message).startsWith("Origine assente")) {
+          log(`Impossibile spostare ${path}: ${err?.message || err}`);
+          continue;
+        }
+      }
+    }
+    delete section[id];
+  }
+  return moved;
+}
+
+/**
+ * Nomi già assegnati in knowledge/. Se due elementi puntano allo stesso file
+ * (vecchie collisioni), il primo tiene il nome e tutti vanno riscritti.
+ * @param {Record<string, any>[]} sections
+ * @param {string} prefix
+ */
+function claimedNames(sections, prefix) {
+  /** @type {Map<string, string>} */
+  const owner = new Map();
+  /** @type {Set<string>} */
+  const collided = new Set();
+  for (const section of sections) {
+    for (const [id, entry] of Object.entries(section)) {
+      if (!entry?.percorso?.startsWith(prefix)) continue;
+      const name = entry.percorso.slice(prefix.length).toLowerCase();
+      if (owner.has(name)) collided.add(name);
+      else owner.set(name, id);
+    }
+  }
+  return { owner, collided };
+}
 
 /**
  * @param {FileSystemDirectoryHandle} root
@@ -87,6 +150,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
       docs_written: 0,
       docs_skipped: 0,
       docs_written_titles: [],
+      deleted_titles: [],
       files_written: 0,
       files_skipped: 0,
       files_bytes: 0,
@@ -127,6 +191,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
     docs_written: 0,
     docs_skipped: 0,
     docs_written_titles: [],
+    deleted_titles: /** @type {string[]} */ ([]),
     files_written: 0,
     files_skipped: 0,
     files_bytes: 0,
@@ -187,7 +252,9 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
         nome: meta.name || summary.name || "",
         descrizione: meta.description || "",
         percorso: folderName,
-        updated_at: currentUpdated,
+        // Avanza solo a cattura riuscita (sotto): se docs o file falliscono,
+        // il prossimo aggiornamento deve riprovare questo progetto.
+        updated_at: channelOnly || wouldSkip ? currentUpdated : null,
         visto_il: new Date().toISOString(),
       };
 
@@ -205,12 +272,36 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
       log(`[${i + 1}/${projects.length}] Docs: ${label}`);
       await pauseGate();
       await gap(signal);
-      const docs = await fetchProjectDocs(orgId, projectId, signal);
+      const { items: docs, complete: docsComplete } = await fetchProjectDocs(
+        orgId,
+        projectId,
+        signal,
+      );
+      let retryNeeded = false;
 
       const knowledgeDir = await ensureDir(projectDir, "knowledge");
       if (rawDir) await writeJsonFile(rawDir, `docs-${projectId}.json`, docs);
 
-      const usedDocNames = new Set();
+      const knowledgePrefix = `${folderName}/knowledge/`;
+      const sections = [docsIndex, filesIndex];
+      if (docsComplete) {
+        const liveIds = new Set(docs.map((d) => d?.uuid));
+        stats.deleted_titles.push(
+          ...(await removeStaleEntries(root, docsIndex, sections, projectId, liveIds, log)),
+        );
+      }
+      const { owner, collided } = claimedNames(sections, knowledgePrefix);
+      const usedDocNames = new Set(owner.keys());
+      /** Nome attuale dell'elemento, se è suo e non di un altro. */
+      const ownName = (id, entry) => {
+        if (!entry?.percorso?.startsWith(knowledgePrefix)) return "";
+        const name = entry.percorso.slice(knowledgePrefix.length);
+        return owner.get(name.toLowerCase()) === id ? name : "";
+      };
+      const hasCollision = (entry) =>
+        Boolean(entry?.percorso?.startsWith(knowledgePrefix)) &&
+        collided.has(entry.percorso.slice(knowledgePrefix.length).toLowerCase());
+
       for (const doc of docs) {
         throwIfAborted(signal);
         if (!doc?.uuid) continue;
@@ -218,9 +309,9 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
         const content = doc.content == null ? "" : String(doc.content);
         const hash = await sha256Hex(content);
         const prev = docsIndex[doc.uuid];
-        const knowledgePrefix = `${folderName}/knowledge/`;
         const foundInIndex = Boolean(prev);
-        const skip = !force && foundInIndex && prev.hash === hash;
+        const skip =
+          !force && foundInIndex && prev.hash === hash && !hasCollision(prev);
 
         if (hashDiagLeft > 0) {
           hashDiagLeft -= 1;
@@ -233,20 +324,12 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
         }
 
         if (skip) {
-          if (prev.percorso?.startsWith(knowledgePrefix)) {
-            usedDocNames.add(
-              prev.percorso.slice(knowledgePrefix.length).toLowerCase(),
-            );
-          }
           stats.docs_skipped += 1;
           continue;
         }
 
-        let fileName;
-        if (prev?.percorso?.startsWith(knowledgePrefix)) {
-          fileName = prev.percorso.slice(knowledgePrefix.length);
-          usedDocNames.add(fileName.toLowerCase());
-        } else {
+        let fileName = ownName(doc.uuid, prev);
+        if (!fileName) {
           fileName = uniquifyFileName(
             ensureExtension(doc.file_name || `${doc.uuid}.md`),
             usedDocNames,
@@ -257,7 +340,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
 
         docsIndex[doc.uuid] = {
           uuid: doc.uuid,
-          percorso: `${folderName}/knowledge/${fileName}`,
+          percorso: `${knowledgePrefix}${fileName}`,
           visto_il: new Date().toISOString(),
           hash,
           project_uuid: projectId,
@@ -273,8 +356,16 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
         log(`[${i + 1}/${projects.length}] File progetto saltati (impostazione off)`);
       } else {
       await gap(signal);
-      const projectFiles = await fetchProjectFiles(orgId, projectId, signal);
+      const { items: projectFiles, complete: filesComplete } =
+        await fetchProjectFiles(orgId, projectId, signal);
       if (rawDir) await writeJsonFile(rawDir, `files-${projectId}.json`, projectFiles);
+
+      if (filesComplete) {
+        const liveIds = new Set(projectFiles.map((f) => f?.file_uuid || f?.uuid));
+        stats.deleted_titles.push(
+          ...(await removeStaleEntries(root, filesIndex, sections, projectId, liveIds, log)),
+        );
+      }
 
       for (const file of projectFiles) {
         throwIfAborted(signal);
@@ -283,19 +374,14 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
 
         const createdAt = file.created_at || null;
         const prevFile = filesIndex[fileUuid];
-        const knowledgePrefix = `${folderName}/knowledge/`;
 
         if (
           !force &&
           prevFile?.created_at &&
           createdAt &&
-          prevFile.created_at === createdAt
+          prevFile.created_at === createdAt &&
+          !hasCollision(prevFile)
         ) {
-          if (prevFile.percorso?.startsWith(knowledgePrefix)) {
-            usedDocNames.add(
-              prevFile.percorso.slice(knowledgePrefix.length).toLowerCase(),
-            );
-          }
           stats.files_skipped += 1;
           continue;
         }
@@ -315,11 +401,8 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
           continue;
         }
 
-        let fileName;
-        if (prevFile?.percorso?.startsWith(knowledgePrefix)) {
-          fileName = prevFile.percorso.slice(knowledgePrefix.length);
-          usedDocNames.add(fileName.toLowerCase());
-        } else {
+        let fileName = ownName(fileUuid, prevFile);
+        if (!fileName) {
           fileName = uniquifyFileName(
             sanitizeFileName(file.file_name || `${fileUuid}.bin`),
             usedDocNames,
@@ -333,7 +416,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
 
           filesIndex[fileUuid] = {
             uuid: fileUuid,
-            percorso: `${folderName}/knowledge/${fileName}`,
+            percorso: `${knowledgePrefix}${fileName}`,
             created_at: createdAt,
             visto_il: new Date().toISOString(),
             project_uuid: projectId,
@@ -345,6 +428,8 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
           stats.files_written_titles.push(file.file_name || fileName);
         } catch (err) {
           if (err?.name === "AbortError") throw err;
+          // Un 404 è definitivo: riprovare a ogni aggiornamento non serve.
+          if (err?.status !== 404) retryNeeded = true;
           let message = err?.message || String(err);
           if (err?.status === 404 && file?.file_kind === "blob") {
             message =
@@ -362,10 +447,12 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
       }
       }
 
+      if (!retryNeeded) projectsIndex[projectId].updated_at = currentUpdated;
       stats.projects += 1;
     } catch (err) {
       if (err?.name === "AbortError") throw err;
       const message = err?.message || String(err);
+      if (projectsIndex[projectId]) projectsIndex[projectId].updated_at = null;
       console.error("[capture-docs]", label, message);
       stats.errors.push({
         kind: "project",

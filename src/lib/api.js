@@ -295,7 +295,22 @@ export async function fetchProjectDocs(orgId, projectId, signal) {
     `/api/organizations/${orgId}/projects/${projectId}/docs`,
     { signal },
   );
-  return Array.isArray(body) ? body : body?.data || body?.docs || [];
+  return projectItems(body, "docs");
+}
+
+/**
+ * `complete` è true solo se la risposta è una lista riconosciuta, non vuota e
+ * senza altre pagine: è la condizione per dedurre che un elemento assente è
+ * stato eliminato. Una lista vuota può essere un endpoint che ha smesso di
+ * rispondere, quindi non basta.
+ * @param {any} body
+ * @param {"docs" | "files"} key
+ * @returns {{ items: any[], complete: boolean }}
+ */
+function projectItems(body, key) {
+  const items = [body, body?.data, body?.[key]].find(Array.isArray) || [];
+  const hasMore = body?.pagination?.has_more ?? body?.has_more;
+  return { items, complete: items.length > 0 && !hasMore };
 }
 
 export async function fetchProjectFiles(orgId, projectId, signal) {
@@ -303,7 +318,7 @@ export async function fetchProjectFiles(orgId, projectId, signal) {
     `/api/organizations/${orgId}/projects/${projectId}/files`,
     { signal },
   );
-  return Array.isArray(body) ? body : body?.data || body?.files || [];
+  return projectItems(body, "files");
 }
 
 export async function listAllConversations(orgId, onPage, signal) {

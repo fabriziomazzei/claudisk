@@ -20,8 +20,8 @@ ClauDisk is a browser extension that copies **your** Claude.ai data into a **fol
 | `storage` | Settings, sync status, onboarding flag, folder handle metadata (local only) |
 | `notifications` | Optional desktop toast when a sync finishes (off by default) |
 | `cookies` | Read org/session context required by claude.ai APIs in the page |
-| `alarms` | Periodic health probe for the local folder (Manifest V3 background limits) |
-| `offscreen` | Keep a short-lived document that can write `_health.json` when the service worker sleeps |
+| `alarms` | Periodic check that the local folder permission is still active (Manifest V3 background limits) |
+| `offscreen` | Keep a document that can check the folder permission when the service worker sleeps |
 
 ## What is written to disk
 

@@ -1,6 +1,6 @@
 /**
  * Service worker: crea e mantiene l'offscreen document.
- * Non tocca FileSystemHandle. Manda solo ordini di scrittura.
+ * Non tocca FileSystemHandle. Chiede solo il controllo del permesso.
  */
 
 import { setActionBadge } from "../lib/badge.js";
@@ -113,7 +113,8 @@ async function ensureOffscreen() {
 }
 
 /**
- * Chiede all'offscreen di scrivere. Nessun handle nel messaggio.
+ * Chiede all'offscreen di controllare il permesso sulla cartella (non scrive).
+ * Nessun handle nel messaggio.
  * @param {string} via
  */
 async function requestOffscreenWrite(via) {

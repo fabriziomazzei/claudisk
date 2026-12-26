@@ -197,6 +197,11 @@ export async function runFullCapture(root, options = {}) {
     progress?.step("saltate");
   }
 
+  // Documenti e file di progetto eliminati su Claude: stesso riepilogo.
+  const docsDeleted = docsStats.deleted_titles || [];
+  deletionStats.moved += docsDeleted.length;
+  deletionStats.moved_titles.push(...docsDeleted);
+
   let deletedPurge = { removed: 0, bytes: 0 };
   if (!targeted && Number(settings.deletedRetentionDays) > 0) {
     throwIfAborted(signal);

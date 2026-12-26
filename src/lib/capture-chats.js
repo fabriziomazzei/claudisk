@@ -308,6 +308,13 @@ export async function captureConversations(root, index, orgId, options = {}) {
         ? await fetchThreadConversation(item, signal)
         : await fetchConversation(orgId, uuid, signal);
 
+      const branch = activeBranchMessages(full);
+      // Una risposta senza messaggi non deve sovrascrivere una copia buona.
+      // visto_il non avanza: il prossimo aggiornamento riprova.
+      if (!branch.length && prev?.visto_il && prev.messaggi !== 0) {
+        throw new Error("Claude ha risposto senza messaggi: tengo la copia su disco.");
+      }
+
       if (rawDir) await writeJsonFile(rawDir, `${uuid}.json`, full);
 
       const fullProjectUuid = full.project_uuid ?? projectUuid ?? null;
@@ -339,7 +346,6 @@ export async function captureConversations(root, index, orgId, options = {}) {
         : "no-project";
 
       const capturedAt = new Date().toISOString();
-      const branch = activeBranchMessages(full);
 
       /** @type {string[]} */
       let artifactPaths = [];
@@ -350,6 +356,11 @@ export async function captureConversations(root, index, orgId, options = {}) {
 
       if (captureArtifacts) {
         const collected = collectArtifacts(branch);
+        if (collected.unappliedEdits) {
+          log(
+            `Artefatti di ${displayTitle}: ${collected.unappliedEdits} modifiche non ricostruibili, il file può non essere la versione finale.`,
+          );
+        }
         if (collected.files.length) {
           const artDir = await ensureDir(
             await ensureDir(
