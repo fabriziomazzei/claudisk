@@ -11,7 +11,7 @@ import {
   setMaxRetries,
   throwIfAborted,
 } from "./api.js";
-import { loadIndex } from "./index-store.js";
+import { loadIndex, assertSameOrg } from "./index-store.js";
 import { isStrictlyNewer } from "./index-store.js";
 import { listMissingFromIndex } from "./deletions.js";
 import { listClassicChats, classicListLogLine } from "./capture-chats.js";
@@ -71,6 +71,7 @@ export async function planCapture(root, options = {}) {
   onStatus("Risolvo orgId…");
   const orgId = await resolveOrgId(signal);
   log(`orgId: ${orgId}`);
+  assertSameOrg(index, orgId, settings.locale);
 
   onStatus("Elenco progetti…");
   const projects = await listAllProjects(

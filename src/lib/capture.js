@@ -9,7 +9,7 @@ import {
   setMaxRetries,
   throwIfAborted,
 } from "./api.js";
-import { loadIndex, INDEX_FILE } from "./index-store.js";
+import { loadIndex, assertSameOrg, INDEX_FILE } from "./index-store.js";
 import { writeJsonFile, readJsonFile } from "./fs-write.js";
 import { writeHealthProbe } from "./fs-store.js";
 import { captureProjectDocs } from "./capture-docs.js";
@@ -102,6 +102,7 @@ export async function runFullCapture(root, options = {}) {
   status("Risolvo orgId…");
   const orgId = await resolveOrgId(signal);
   log(`orgId: ${orgId}`);
+  assertSameOrg(index, orgId, settings.locale);
 
   const docsStats = await captureProjectDocs(root, index, orgId, {
     force,

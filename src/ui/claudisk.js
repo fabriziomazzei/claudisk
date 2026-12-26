@@ -1256,6 +1256,14 @@ async function runDryPlan(opts = {}) {
       console.error(err);
       queueLog(`ERRORE dry-run: ${err?.message || err}`);
       queueStatus(tr("Plan error.", "Errore nel piano."));
+      renderErrors([
+        {
+          kind: "fatal",
+          id: "plan",
+          title: tr("Plan interrupted", "Piano interrotto"),
+          message: err?.message || String(err),
+        },
+      ]);
       showToast(tr("Dry-run error.", "Errore nel dry-run."), "err");
     }
     hidePlanPanel();

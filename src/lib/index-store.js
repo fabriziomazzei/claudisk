@@ -77,6 +77,25 @@ export async function loadIndex(root, progress) {
 }
 
 /**
+ * Blocca se la cartella appartiene a un'altra organizzazione Claude: le sue
+ * chat risulterebbero inesistenti (404) e finirebbero in _deleted/.
+ * Gli indici senza org_id passano: viene salvato alla fine del sync.
+ * @param {any} index
+ * @param {string} orgId
+ * @param {string} [locale]
+ */
+export function assertSameOrg(index, orgId, locale) {
+  if (!index?.org_id || index.org_id === orgId) return;
+  throw new Error(
+    locale === "it"
+      ? "Questa cartella appartiene a un altro account o spazio Claude. Non ho scritto nulla. " +
+        "Su claude.ai torna a quello giusto e riprova, oppure collega un'altra cartella."
+      : "This folder belongs to a different Claude account or workspace. Nothing was written. " +
+        "Switch back to the right one on claude.ai and retry, or connect another folder.",
+  );
+}
+
+/**
  * true se `current` è strettamente più recente di `saved`.
  * Se saved manca, current è "nuovo" → più recente.
  */

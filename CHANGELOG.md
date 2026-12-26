@@ -4,6 +4,9 @@ All notable changes to ClauDisk are documented here.
 
 ## [Unreleased]
 
+### Added
+- Sync and dry-run stop if the active Claude account or workspace is not the one the folder belongs to. Before, every chat looked deleted and could be moved to `_deleted/`.
+
 ### Fixed
 - A chat that Claude returns without messages no longer overwrites the good copy on disk. It is reported as an error and retried on the next Update.
 - If a project's docs or files fail to download, the next Update retries that project instead of treating it as done.
