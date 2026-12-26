@@ -55,15 +55,35 @@ export function isJunkPath(path, isDirectory) {
 }
 
 /**
+ * Cartelle escluse nelle impostazioni: "build/work" vale a qualsiasi livello.
+ * @param {string} value elenco separato da virgole o righe
+ * @returns {(path: string) => boolean}
+ */
+export function folderMatcher(value) {
+  const clean = (path) => String(path).toLowerCase().split(/[\\/]/).map((p) => p.trim()).filter(Boolean).join("/");
+  const patterns = String(value || "").split(/[,;\n]/).map(clean).filter(Boolean);
+  return (path) => {
+    const wrapped = `/${clean(path)}/`;
+    return patterns.some((p) => wrapped.includes(`/${p}/`));
+  };
+}
+
+/**
  * Tutti i file del canale, cartella per cartella, senza dipendenze e cache.
  * `complete` è true solo se ogni cartella è stata letta fino in fondo.
  * Un errore sulla radice viene rilanciato; sulle sottocartelle passa a onError.
  * @param {string} channelId
- * @param {{ signal?: AbortSignal, pauseGate?: () => Promise<void>, onError?: (path: string, err: any) => void, onProgress?: (files: number, folders: number) => void }} [opts]
+ * @param {{ signal?: AbortSignal, pauseGate?: () => Promise<void>, isExcluded?: (path: string) => boolean, onError?: (path: string, err: any) => void, onProgress?: (files: number, folders: number) => void }} [opts]
  * @returns {Promise<{ files: any[], complete: boolean, skipped: string[] }>}
  */
 export async function listChannelFiles(channelId, opts = {}) {
-  const { signal, pauseGate = async () => {}, onError = () => {}, onProgress = () => {} } = opts;
+  const {
+    signal,
+    pauseGate = async () => {},
+    isExcluded = () => false,
+    onError = () => {},
+    onProgress = () => {},
+  } = opts;
   const files = new Map();
   const seen = new Set([""]);
   const queue = [""];
@@ -92,7 +112,8 @@ export async function listChannelFiles(channelId, opts = {}) {
           const path = folder && !raw.startsWith(`${folder.replace(/\/$/, "")}/`)
             ? `${folder.replace(/\/$/, "")}/${raw.replace(/^\//, "")}`
             : raw;
-          if (isJunkPath(path, Boolean(entry.is_directory))) {
+          const isDir = Boolean(entry.is_directory);
+          if (isJunkPath(path, isDir) || (isDir && isExcluded(path))) {
             if (!skipped.has(path)) fresh += 1;
             skipped.add(path);
           } else if (entry.is_directory) {

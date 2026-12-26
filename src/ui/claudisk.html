@@ -326,6 +326,13 @@
                 <p class="settings-hint tight" data-i18n="settings.projectFilesHint">
                   PDFs and other files in knowledge/ (not inline text docs).
                 </p>
+                <label class="select-row">
+                  <span class="field-label" data-i18n="settings.excludedFolders">Project folders to skip</span>
+                  <input type="text" id="set-excluded-folders" spellcheck="false" autocomplete="off" />
+                </label>
+                <p class="settings-hint tight" data-i18n="settings.excludedFoldersHint">
+                  Comma separated, for example build/work. Applies at any level in channel projects. Copies already saved move to _deleted/.
+                </p>
                 <label class="check">
                   <input type="checkbox" id="set-raw-json" />
                   <span data-i18n="settings.rawJson">Raw API JSON (_raw/ folder)</span>

@@ -7,6 +7,7 @@
 
 import { gap, throwIfAborted } from "./api.js";
 import {
+  folderMatcher,
   listChannelFiles,
   openChannelFile,
   listChannelMemories,
@@ -142,6 +143,7 @@ function pathAllocator(sections, prefix) {
  *   signal?: AbortSignal,
  *   captureFiles: boolean,
  *   maxBytes: number,
+ *   excludedFolders?: string,
  *   stats: any,
  *   log: (s: string) => void,
  *   pauseGate: () => Promise<void>,
@@ -204,13 +206,14 @@ async function captureFilesOf(root, index, project, opts, fail) {
   const { files, complete, skipped } = await listChannelFiles(channelId, {
     signal,
     pauseGate,
+    isExcluded: folderMatcher(opts.excludedFolders),
     onError: (path, err) => fail(`${project.name}: ${path}`, err),
     onProgress: (found, folders) =>
       progress?.setDetail({ kind: "listing", files: found, folders }, project.name),
   });
   log(`File del canale ${project.name}: ${files.length}${complete ? "" : " (elenco parziale)"}`);
   if (skipped.length) {
-    log(`Esclusi da ${project.name} (dipendenze e cache): ${skipped.slice(0, 5).join(", ")}${skipped.length > 5 ? ` e altri ${skipped.length - 5}` : ""}`);
+    log(`Esclusi da ${project.name} (cartelle escluse, dipendenze e cache): ${skipped.slice(0, 5).join(", ")}${skipped.length > 5 ? ` e altri ${skipped.length - 5}` : ""}`);
   }
   if (files.length > 100) {
     log(`Cartelle con più file in ${project.name}: ${folderBreakdown(files).join(" | ")}`);

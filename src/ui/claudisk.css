@@ -1402,6 +1402,7 @@ body[data-mode="setup"] #view-home > :not(#setup-banner) {
 
 .settings-form select,
 .settings-card select,
+.settings-form input[type="text"],
 .settings-form input[type="number"] {
   padding: 10px 12px;
   border: 1px solid var(--line);

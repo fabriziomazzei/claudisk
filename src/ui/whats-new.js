@@ -15,6 +15,22 @@
 /** @type {WhatsNewRelease[]} */
 export const WHATS_NEW = [
   {
+    version: "1.9.0",
+    date: "2026-12-26",
+    title: {
+      en: "Skip the folders you don't need",
+      it: "Salta le cartelle che non ti servono",
+    },
+    bullets: {
+      en: [
+        "New option in Capture: project folders to skip. By default build/work and build/out/shots, which hold intermediate renders",
+      ],
+      it: [
+        "Nuova opzione in Cattura: cartelle dei progetti da saltare. Di default build/work e build/out/shots, che contengono immagini intermedie",
+      ],
+    },
+  },
+  {
     version: "1.8.0",
     date: "2026-12-26",
     title: {

@@ -137,6 +137,9 @@ export const MESSAGES = {
     "settings.attachments": "Message attachments",
     "settings.attachmentsHint":
       "If off: chats keep references without downloading files.",
+    "settings.excludedFolders": "Project folders to skip",
+    "settings.excludedFoldersHint":
+      "Comma separated, for example build/work. Applies at any level in channel projects. Copies already saved move to _deleted/.",
     "settings.projectFiles": "Files uploaded to projects",
     "settings.projectFilesHint":
       "PDFs and other files in knowledge/ (not inline text docs).",
@@ -342,6 +345,9 @@ export const MESSAGES = {
     "settings.attachments": "Allegati dei messaggi",
     "settings.attachmentsHint":
       "Se spento: in chat restano i riferimenti, senza scaricare i file.",
+    "settings.excludedFolders": "Cartelle dei progetti da saltare",
+    "settings.excludedFoldersHint":
+      "Separate da virgola, per esempio build/work. Vale a qualsiasi livello nei progetti su canale. Le copie già salvate vanno in _deleted/.",
     "settings.projectFiles": "File caricati nei progetti",
     "settings.projectFilesHint":
       "PDF e altri file in knowledge/ (non i documenti testo già inline).",

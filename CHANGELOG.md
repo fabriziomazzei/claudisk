@@ -2,6 +2,11 @@
 
 All notable changes to ClauDisk are documented here.
 
+## [1.9.0] - 2026-12-26
+
+### Added
+- Settings, Capture: "Project folders to skip". By default `build/work` and `build/out/shots`, intermediate renders that can be most of a project's files. Final images in other folders are still copied.
+
 ## [1.8.0] - 2026-12-26
 
 ### Added

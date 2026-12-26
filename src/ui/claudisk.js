@@ -105,6 +105,7 @@ const setCloseTab = document.getElementById("set-close-tab");
 const setLocaleEl = document.getElementById("set-locale");
 const setDeletedRetention = document.getElementById("set-deleted-retention");
 const setMaxAttachment = document.getElementById("set-max-attachment");
+const setExcludedFolders = document.getElementById("set-excluded-folders");
 const deletedStatsEl = document.getElementById("deleted-stats");
 const btnEmptyDeleted = document.getElementById("btn-empty-deleted");
 
@@ -583,6 +584,7 @@ function fillSettingsForm() {
     const d = String(settings.deletedRetentionDays ?? 30);
     setDeletedRetention.value = ["0", "7", "14", "30", "90"].includes(d) ? d : "30";
   }
+  if (setExcludedFolders) setExcludedFolders.value = settings.excludedFolders || "";
   if (setMaxAttachment) {
     const m = String(settings.maxAttachmentMb ?? 25);
     setMaxAttachment.value = ["0", "5", "10", "25", "50", "100"].includes(m)
@@ -1755,6 +1757,7 @@ settingsForm.addEventListener("submit", async (event) => {
     locale: setLocaleEl?.value === "it" ? "it" : "en",
     deletedRetentionDays: Number(setDeletedRetention?.value ?? 30),
     maxAttachmentMb: Number(setMaxAttachment?.value ?? 25),
+    excludedFolders: setExcludedFolders?.value ?? settings.excludedFolders,
   });
   fillSettingsForm();
   applyUiLocale();
