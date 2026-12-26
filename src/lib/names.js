@@ -13,6 +13,21 @@ export function sanitizeFileName(name) {
 }
 
 /**
+ * Accorcia i nomi molto lunghi tenendo l'estensione. Windows rifiuta i percorsi
+ * oltre 260 caratteri; un'impronta del nome intero evita collisioni.
+ * @param {string} fileName
+ * @param {number} [max]
+ */
+export function shortenFileName(fileName, max = 90) {
+  if (fileName.length <= max) return fileName;
+  const ext = fileName.match(/\.[A-Za-z0-9]{1,12}$/)?.[0] || "";
+  let h = 0;
+  for (const ch of fileName) h = (Math.imul(h, 31) + ch.codePointAt(0)) >>> 0;
+  const tail = `~${h.toString(36)}${ext}`;
+  return fileName.slice(0, max - tail.length).trimEnd() + tail;
+}
+
+/**
  * Garantisce un'estensione se manca (docs → .md).
  * @param {string} fileName
  * @param {string} [fallbackExt]

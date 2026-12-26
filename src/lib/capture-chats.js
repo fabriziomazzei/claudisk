@@ -31,6 +31,7 @@ import {
   summarizeThreadsAgainstIndex,
   channelIdOf,
   cmsgId,
+  unlistedThreadItems,
 } from "./channel-threads.js";
 import {
   listChannelAttachments,
@@ -199,6 +200,15 @@ export async function captureConversations(root, index, orgId, options = {}) {
     log(`Forma risposta thread: ${channelThreads.shape}`);
   }
 
+  // Solo nel completo: nel delta un thread fuori finestra non ha novità.
+  if (force) {
+    const unlisted = unlistedThreadItems(index, new Set(list.map((c) => c?.uuid)));
+    if (unlisted.length && onlyChatUuids == null) {
+      log(`Thread già noti fuori dall'elenco di Claude, riletti uno per uno: ${unlisted.length}.`);
+    }
+    list = [...list, ...unlisted];
+  }
+
   if (onlyChatUuids != null) {
     const set = new Set(onlyChatUuids);
     list = list.filter((c) => set.has(c.uuid));
@@ -206,7 +216,11 @@ export async function captureConversations(root, index, orgId, options = {}) {
 
   log(`Conversazioni totali in lista: ${list.length}`);
 
-  const listedUuids = list.map((c) => c?.uuid).filter(Boolean);
+  // Quelli riletti per id restano da verificare come possibili cancellazioni.
+  const listedUuids = list
+    .filter((c) => !c?.unlisted)
+    .map((c) => c?.uuid)
+    .filter(Boolean);
 
   const stats = {
     conversations_total: list.length,
@@ -515,7 +529,9 @@ export async function captureConversations(root, index, orgId, options = {}) {
         isStarred: Boolean(full.is_starred ?? item.is_starred),
         // Con allegati falliti resta da rifare, se il sync viene ripreso.
         catturata_il:
-          attached?.error || attResult.stats.errors?.length ? null : capturedAt,
+          attached?.error || attResult.stats.errors?.some((e) => !e.gone)
+            ? null
+            : capturedAt,
       };
 
       const shownTitle = fullTitle || displayTitle;
@@ -532,6 +548,12 @@ export async function captureConversations(root, index, orgId, options = {}) {
     } catch (err) {
       if (err?.name === "AbortError") throw err;
       const message = err?.message || String(err);
+      // Thread sparito: lo gestisce la verifica delle cancellazioni.
+      if (item.unlisted && err?.status === 404) {
+        log(`Thread non più su Claude: ${displayTitle}`);
+        fetched += 1;
+        continue;
+      }
       console.error("[capture-chats]", message);
       stats.errors.push({
         kind: "chat",

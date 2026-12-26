@@ -265,6 +265,25 @@ export async function fetchChannelThreadMessages(channelId, threadId, signal) {
 }
 
 /**
+ * Thread già in indice che l'elenco di Claude non mostra più: è una finestra
+ * recente, ma i thread esistono ancora e si leggono per id.
+ * @param {any} index
+ * @param {Set<string>} listed
+ */
+export function unlistedThreadItems(index, listed) {
+  return Object.entries(index.chats || {})
+    .filter(([id, e]) => cmsgId(id) && !listed.has(id) && /^chan_/.test(e?.channel_id || ""))
+    .map(([id, e]) => ({
+      uuid: id,
+      name: e.titolo || "",
+      updated_at: e.visto_il || null,
+      project_uuid: e.project_uuid || null,
+      channel_id: e.channel_id,
+      unlisted: true,
+    }));
+}
+
+/**
  * Normalizza i messaggi del thread nel formato che conversationToMarkdown già legge.
  * @param {any[]} messages
  * @param {any} item
@@ -309,7 +328,7 @@ export function threadToConversation(messages, item, attachments = []) {
   return {
     uuid: item.uuid,
     name: item.name || threadTitle(ordered.find((m) => m?.id === item.uuid) || {}),
-    created_at: item.created_at || null,
+    created_at: item.created_at || ordered[0]?.created_at || null,
     updated_at: item.updated_at || null,
     summary: item.summary || "",
     project_uuid: item.project_uuid || null,

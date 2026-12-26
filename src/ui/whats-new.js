@@ -15,6 +15,26 @@
 /** @type {WhatsNewRelease[]} */
 export const WHATS_NEW = [
   {
+    version: "1.11.0",
+    date: "2026-12-26",
+    title: {
+      en: "Fewer gaps",
+      it: "Meno buchi",
+    },
+    bullets: {
+      en: [
+        "A Full sync re-reads older project conversations that Claude no longer lists, with their attachments",
+        "Attachments with very long names are saved, and network errors are retried",
+        "Chats say which attachments were not saved, and why",
+      ],
+      it: [
+        "Il Sync completo rilegge anche le conversazioni di progetto più vecchie che Claude non elenca più, con gli allegati",
+        "Gli allegati con nomi lunghissimi si salvano, e gli errori di rete vengono ritentati",
+        "Nelle chat trovi scritto quali allegati non sono stati salvati e perché",
+      ],
+    },
+  },
+  {
     version: "1.10.0",
     date: "2026-12-26",
     title: {

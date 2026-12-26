@@ -2,6 +2,17 @@
 
 All notable changes to ClauDisk are documented here.
 
+## [1.11.0] - 2026-12-26
+
+### Added
+- A Full sync also re-reads channel threads that Claude's list no longer shows but that still exist, with their attachments. Before, they were only checked for deletion.
+- Chats mention attachments that were not saved, with the reason: too large, no longer on Claude, download failed.
+
+### Fixed
+- Attachments with very long names failed on Windows. Names over 90 characters are shortened.
+- An attachment is retried after a network error, for example when the computer wakes up.
+- Attachment lists cut off by Claude without a cursor: ClauDisk tries to read the following pages.
+
 ## [1.10.0] - 2026-12-26
 
 ### Added

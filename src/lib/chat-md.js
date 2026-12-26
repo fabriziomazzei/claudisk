@@ -59,7 +59,7 @@ export function activeBranchMessages(conversation) {
  *   artifactLinkByBlockId?: Map<string, { name: string, href: string }>,
  *   artifactLinkByOrder?: { name: string, href: string }[],
  *   attachmentPaths?: string[],
- *   attachmentLinksByMessage?: Map<string, { name: string, href: string }[]>,
+ *   attachmentLinksByMessage?: Map<string, { name: string, href?: string, note?: string }[]>,
  *   tags?: string[],
  *   correlati?: { id: string, titolo: string, href: string }[],
  * }} opts
@@ -123,7 +123,9 @@ export function conversationToMarkdown(conversation, opts) {
 
     for (const link of attByMsg.get(msg.uuid) || []) {
       attachmentLines.push(
-        `> Allegato: [${link.name.replace(/[\[\]]/g, "")}](${link.href})`,
+        !link.href
+          ? `> Allegato non scaricato (${link.note}): ${link.name}`
+          : `> Allegato: [${link.name.replace(/[\[\]]/g, "")}](${link.href})`,
       );
     }
 

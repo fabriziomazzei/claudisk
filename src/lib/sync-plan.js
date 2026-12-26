@@ -24,6 +24,7 @@ import {
   mergeListedItems,
   summarizeThreadsAgainstIndex,
   channelIdOf,
+  unlistedThreadItems,
 } from "./channel-threads.js";
 
 function resolveProjectFolder(index, projectUuid, projectEmbed) {
@@ -174,6 +175,8 @@ export async function planCapture(root, options = {}) {
   let chatsNew = 0;
   let chatsUpdated = 0;
   let chatsUnchanged = 0;
+  const listedIds = list.map((c) => c?.uuid).filter(Boolean);
+  if (force) list = [...list, ...unlistedThreadItems(index, new Set(listedIds))];
   const since = force ? resumableSince(index, settings) : "";
   if (since) log(`Riprendo il Sync completo iniziato il ${since}.`);
 
@@ -224,7 +227,7 @@ export async function planCapture(root, options = {}) {
   const deletionCandidates = firstSyncDone
     ? listMissingFromIndex(
         index,
-        list.map((c) => c?.uuid).filter(Boolean),
+        listedIds,
         {
           force,
           classicListedSince: classic.complete ? "" : classic.oldestUpdatedAt,

@@ -3,6 +3,11 @@
  * Fallback via service worker se il fetch diretto fallisce (CORS / rete).
  */
 
+import { sleep } from "./api.js";
+
+/** Attese dopo un errore di rete o del server (es. PC appena riattivato). */
+const RETRY_DELAYS_MS = [1000, 4000, 10_000];
+
 const CLAUDE_ORIGIN = "https://claude.ai";
 
 /**
@@ -165,7 +170,7 @@ export async function fetchBinaryFromCandidates(urls, opts = {}) {
   let lastErr = null;
   for (const url of list) {
     try {
-      return await fetchBinary(url, opts);
+      return await fetchBinaryWithRetry(url, opts);
     } catch (err) {
       if (err?.name === "AbortError") throw err;
       lastErr = err instanceof Error ? err : new Error(String(err));
@@ -174,6 +179,18 @@ export async function fetchBinaryFromCandidates(urls, opts = {}) {
     }
   }
   throw lastErr || new Error("Download fallito");
+}
+
+async function fetchBinaryWithRetry(url, opts) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await fetchBinary(url, opts);
+    } catch (err) {
+      const temporary = !err?.status || err.status === 429 || err.status >= 500;
+      if (err?.name === "AbortError" || !temporary || attempt >= RETRY_DELAYS_MS.length) throw err;
+      await sleep(RETRY_DELAYS_MS[attempt], opts.signal);
+    }
+  }
 }
 
 /**

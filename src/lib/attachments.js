@@ -2,7 +2,12 @@
  * Allegati messaggi umani → attachments/<chat-uuid>/ + riferimenti markdown.
  */
 
-import { sanitizeFileName, ensureExtension, uniquifyFileName } from "./names.js";
+import {
+  sanitizeFileName,
+  ensureExtension,
+  shortenFileName,
+  uniquifyFileName,
+} from "./names.js";
 import { ensureDir, writeTextFile, writeBinaryFile } from "./fs-write.js";
 import {
   fetchBinaryFromCandidates,
@@ -45,7 +50,8 @@ export async function captureMessageAttachments(conversation, branch, opts) {
   }
   const attIndex = index.attachments;
 
-  /** @type {{ name: string, href: string, messageUuid: string }[]} */
+  /** Senza href: allegato citato ma non scaricato, con il motivo. */
+  /** @type {{ name: string, href?: string, note?: string, messageUuid: string }[]} */
   const links = [];
   /** @type {string[]} */
   const pathsForFrontmatter = [];
@@ -133,24 +139,28 @@ export async function captureMessageAttachments(conversation, branch, opts) {
       }
 
       let fileName;
-      if (prev?.percorso?.startsWith(relativePath) && !(isTxtInline && prev.stub)) {
+      if (prev?.percorso?.startsWith(relativePath) && !prev.stub) {
         fileName = prev.percorso.slice(relativePath.length);
         usedNames.add(fileName.toLowerCase());
       } else if (isTxtInline) {
-        fileName = uniquifyFileName(
+        fileName = uniquifyFileName(shortenFileName(
           // Il testo di un documento non è il documento: "x.docx.txt".
           /\.(pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|epub)$/i.test(displayName)
             ? `${sanitizeFileName(displayName)}.txt`
             : ensureExtension(displayName, ".txt"),
-          usedNames,
+          ), usedNames,
         );
       } else {
-        fileName = uniquifyFileName(sanitizeFileName(displayName), usedNames);
+        fileName = uniquifyFileName(
+          shortenFileName(sanitizeFileName(displayName)),
+          usedNames,
+        );
       }
 
       const href = `../attachments/${chatUuid}/${fileName}`;
       const percorso = `${relativePath}${fileName}`;
 
+      const tooBig = `oltre ${Math.round(maxAttachmentBytes / (1024 * 1024))} MB`;
       const declaredSize = Number(
         raw.size ?? raw.file_size ?? raw.size_bytes ?? raw.bytes ?? NaN,
       );
@@ -160,6 +170,7 @@ export async function captureMessageAttachments(conversation, branch, opts) {
         declaredSize > maxAttachmentBytes
       ) {
         stats.attachments_skipped_size += 1;
+        links.push({ name: displayName, note: tooBig, messageUuid: msg.uuid });
         onLog(
           `Allegato saltato (oltre ${Math.round(maxAttachmentBytes / (1024 * 1024))} MB): ${displayName}`,
         );
@@ -204,6 +215,7 @@ export async function captureMessageAttachments(conversation, branch, opts) {
             : await fetchBinaryFromCandidates(urls, { signal });
           if (maxAttachmentBytes > 0 && buffer.byteLength > maxAttachmentBytes) {
             stats.attachments_skipped_size += 1;
+            links.push({ name: displayName, note: tooBig, messageUuid: msg.uuid });
             onLog(
               `Allegato saltato (oltre ${Math.round(maxAttachmentBytes / (1024 * 1024))} MB): ${displayName}`,
             );
@@ -215,13 +227,22 @@ export async function captureMessageAttachments(conversation, branch, opts) {
           stats.bytes_written += buffer.byteLength;
         } catch (err) {
           if (err?.name === "AbortError") throw err;
-          const message = err?.message || String(err);
+          const gone = err?.status === 404;
+          const message = gone
+            ? "Claude non lo restituisce (404): probabilmente non lo conserva più."
+            : err?.message || String(err);
+          links.push({
+            name: displayName,
+            note: gone ? "non più disponibile su Claude" : "download non riuscito",
+            messageUuid: msg.uuid,
+          });
           stats.errors.push({
             kind: "attachment",
             id: String(id),
             chat_id: chatUuid,
             title: displayName,
             message,
+            gone,
           });
           onLog(`Errore allegato ${displayName}: ${message}`);
           continue;
@@ -247,7 +268,7 @@ export async function captureMessageAttachments(conversation, branch, opts) {
   const linksByMessage = new Map();
   for (const link of links) {
     const list = linksByMessage.get(link.messageUuid) || [];
-    list.push({ name: link.name, href: link.href });
+    list.push({ name: link.name, href: link.href, note: link.note });
     linksByMessage.set(link.messageUuid, list);
   }
 
