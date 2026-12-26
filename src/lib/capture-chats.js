@@ -22,6 +22,7 @@ import {
 } from "./chat-enrich.js";
 import { collectArtifacts } from "./artifacts.js";
 import { captureMessageAttachments } from "./attachments.js";
+import { doneSince } from "./checkpoint.js";
 import { isStrictlyNewer } from "./index-store.js";
 import {
   listChannelThreadItems,
@@ -54,6 +55,8 @@ function chatPath(folder, title, uuid) {
  * @param {string} orgId
  * @param {{
  *   force?: boolean,
+ *   since?: string,
+ *   checkpoint?: { tick: () => Promise<void> } | null,
  *   signal?: AbortSignal,
  *   onlyChatUuids?: string[],
  *   captureArtifacts?: boolean,
@@ -70,6 +73,8 @@ function chatPath(folder, title, uuid) {
 export async function captureConversations(root, index, orgId, options = {}) {
   const {
     force = false,
+    since = "",
+    checkpoint = null,
     signal,
     onlyChatUuids = null,
     captureArtifacts = true,
@@ -226,17 +231,10 @@ export async function captureConversations(root, index, orgId, options = {}) {
   };
 
   // Prima passata leggera: conta quanti andranno scaricati (per la barra).
-  let toFetch = 0;
-  if (!force) {
-    for (const item of list) {
-      const prev = chatsIndex[item?.uuid];
-      if (!prev?.visto_il || isStrictlyNewer(item.updated_at, prev.visto_il)) {
-        toFetch += 1;
-      }
-    }
-  } else {
-    toFetch = list.length;
-  }
+  const toFetch = list.filter((item) =>
+    chatNeedsFetch(item, chatsIndex[item?.uuid], force, since),
+  ).length;
+  if (since) log(`Chat già fatte prima dell'interruzione: ${list.length - toFetch}.`);
 
   progress?.beginPhase(
     "chats",
@@ -317,8 +315,7 @@ export async function captureConversations(root, index, orgId, options = {}) {
       }
     }
 
-    const needsFetch =
-      force || !prev?.visto_il || isStrictlyNewer(updatedAt, prev.visto_il);
+    const needsFetch = chatNeedsFetch(item, prev, force, since);
 
     if (!needsFetch) {
       chatsIndex[uuid] = {
@@ -516,6 +513,9 @@ export async function captureConversations(root, index, orgId, options = {}) {
         messaggi,
         model: full.model || item.model || null,
         isStarred: Boolean(full.is_starred ?? item.is_starred),
+        // Con allegati falliti resta da rifare, se il sync viene ripreso.
+        catturata_il:
+          attached?.error || attResult.stats.errors?.length ? null : capturedAt,
       };
 
       const shownTitle = fullTitle || displayTitle;
@@ -543,6 +543,7 @@ export async function captureConversations(root, index, orgId, options = {}) {
       fetched += 1;
     } finally {
       progress?.step(displayTitle);
+      await checkpoint?.tick();
     }
   }
 
@@ -563,10 +564,22 @@ export async function captureConversations(root, index, orgId, options = {}) {
   return {
     ...stats,
     listedUuids,
+    lists_failed: mergedChats.failed + channelThreads.failed,
     // Lista classica parziale: le chat più vecchie di questa data non sono
     // state elencate, quindi non vanno trattate come assenti.
     classicListedSince: classic.complete ? "" : classic.oldestUpdatedAt,
   };
+}
+
+/**
+ * @param {any} item riga dell'elenco
+ * @param {any} prev voce in indice
+ * @param {boolean} force
+ * @param {string} since inizio del Sync completo che si riprende, o ""
+ */
+export function chatNeedsFetch(item, prev, force, since) {
+  if (!prev?.visto_il || isStrictlyNewer(item?.updated_at, prev.visto_il)) return true;
+  return force && !doneSince(prev.catturata_il, since);
 }
 
 /**

@@ -14,7 +14,8 @@ import {
 import { loadIndex, assertSameOrg } from "./index-store.js";
 import { isStrictlyNewer } from "./index-store.js";
 import { listMissingFromIndex } from "./deletions.js";
-import { listClassicChats, classicListLogLine } from "./capture-chats.js";
+import { resumableSince } from "./checkpoint.js";
+import { listClassicChats, classicListLogLine, chatNeedsFetch } from "./capture-chats.js";
 import { loadSettings } from "./settings.js";
 import { loadSyncMeta } from "./sync-meta.js";
 import { sanitizeFileName } from "./names.js";
@@ -173,6 +174,8 @@ export async function planCapture(root, options = {}) {
   let chatsNew = 0;
   let chatsUpdated = 0;
   let chatsUnchanged = 0;
+  const since = force ? resumableSince(index, settings) : "";
+  if (since) log(`Riprendo il Sync completo iniziato il ${since}.`);
 
   for (const item of list) {
     const uuid = item?.uuid;
@@ -180,10 +183,7 @@ export async function planCapture(root, options = {}) {
     const prev = index.chats?.[uuid];
     const title = item.name || prev?.titolo || uuid.slice(0, 8);
     const folder = resolveProjectFolder(index, item.project_uuid, item.project);
-    const needs =
-      force ||
-      !prev?.visto_il ||
-      isStrictlyNewer(item.updated_at, prev.visto_il);
+    const needs = chatNeedsFetch(item, prev, force, since);
 
     if (!needs) {
       chatsUnchanged += 1;
@@ -245,7 +245,12 @@ export async function planCapture(root, options = {}) {
       new: projectsNew,
       updated: projectsUpdated,
       known: projectsKnown,
-      note: force
+      note: since
+        ? note(
+            `Resuming the full sync started ${since.slice(0, 16).replace("T", " ")} UTC: what was already copied is skipped.`,
+            `Riprendo il Sync completo iniziato il ${since.slice(0, 16).replace("T", " ")} UTC: ciò che è già stato copiato viene saltato.`,
+          )
+        : force
         ? note(
             "Full sync: every project will be rechecked (docs/files).",
             "Sync completo: ogni progetto verrà ricontrollato (docs/file).",

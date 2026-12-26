@@ -29,6 +29,7 @@ import {
   captureChannelContent,
   channelCoverage,
 } from "./capture-channel.js";
+import { doneSince } from "./checkpoint.js";
 import { channelIdOf } from "./channel-threads.js";
 import { fetchChannelInstructions } from "./channel-content.js";
 import { isStrictlyNewer } from "./index-store.js";
@@ -49,6 +50,8 @@ import {
  *   captureProjectFiles?: boolean,
  *   maxFileBytes?: number,
  *   excludedFolders?: string,
+ *   since?: string,
+ *   checkpoint?: { tick: () => Promise<void> } | null,
  *   saveRawJson?: boolean,
  *   onLog?: (s: string) => void,
  *   progress?: { beginPhase: Function, step: Function },
@@ -64,6 +67,8 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
     captureProjectFiles = true,
     maxFileBytes = 0,
     excludedFolders = "",
+    since = "",
+    checkpoint = null,
     saveRawJson = false,
     onLog = () => {},
     progress = null,
@@ -247,6 +252,8 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
           captureFiles: captureProjectFiles,
           maxBytes: maxFileBytes,
           excludedFolders,
+          since,
+          checkpoint,
           stats,
           log,
           pauseGate,
@@ -315,7 +322,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
         }
         const foundInIndex = Boolean(prev);
         const skip =
-          !force && foundInIndex && prev.hash === hash && !hasCollision(prev);
+          (!force || doneSince(prev?.visto_il, since)) && foundInIndex && prev.hash === hash && !hasCollision(prev);
 
         if (hashDiagLeft > 0) {
           hashDiagLeft -= 1;
@@ -384,7 +391,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
         const prevFile = filesIndex[fileUuid];
 
         if (
-          !force &&
+          (!force || doneSince(prevFile?.visto_il, since)) &&
           prevFile?.created_at &&
           createdAt &&
           prevFile.created_at === createdAt &&
@@ -471,6 +478,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
       log(`Errore su ${label}: ${message}`);
     } finally {
       progress?.step(label);
+      await checkpoint?.tick();
     }
   }
 

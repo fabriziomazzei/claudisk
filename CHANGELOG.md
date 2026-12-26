@@ -2,6 +2,14 @@
 
 All notable changes to ClauDisk are documented here.
 
+## [1.10.0] - 2026-12-26
+
+### Added
+- The index is saved every 30 seconds during a sync, and when a sync is stopped or fails. Before, it was saved only at the end, so an interrupted sync left no trace.
+- An interrupted Full sync resumes from where it stopped. It starts over if settings or version changed, or after 7 days.
+- After a Full sync, Claude chats on disk that are not in the index move to `_deleted/` if they no longer exist on Claude or are old copies. Chats that still exist are kept and added to the index. Files without a claude.ai address, such as ChatGPT or Gemini chats, are never touched.
+- The computer does not go to sleep on its own during a sync (new `power` permission).
+
 ## [1.9.1] - 2026-12-26
 
 ### Fixed

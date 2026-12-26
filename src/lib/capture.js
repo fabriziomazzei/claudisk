@@ -11,6 +11,8 @@ import {
 } from "./api.js";
 import { loadIndex, assertSameOrg, INDEX_FILE } from "./index-store.js";
 import { writeJsonFile, readJsonFile } from "./fs-write.js";
+import { createCheckpoint, resumableSince, syncSignature } from "./checkpoint.js";
+import { sweepOrphanChats } from "./orphans.js";
 import { writeHealthProbe } from "./fs-store.js";
 import { captureProjectDocs } from "./capture-docs.js";
 import { captureConversations } from "./capture-chats.js";
@@ -104,11 +106,26 @@ export async function runFullCapture(root, options = {}) {
   log(`orgId: ${orgId}`);
   assertSameOrg(index, orgId, settings.locale);
 
+  index.org_id = orgId;
+  const fullSync = force && !targeted;
+  const since = fullSync ? resumableSince(index, settings) : "";
+  if (fullSync) {
+    if (since) log(`Riprendo il Sync completo iniziato il ${since}.`);
+    index.sync_completo = {
+      iniziato_il: since || new Date().toISOString(),
+      firma: syncSignature(settings),
+    };
+  }
+  const checkpoint = createCheckpoint(root, index);
+
+  try {
   const docsStats = await captureProjectDocs(root, index, orgId, {
     force,
     signal,
     onlyProjectIds,
     skipProjectsByUpdatedAt: true,
+    since,
+    checkpoint,
     captureProjectFiles: settings.captureProjectFiles !== false,
     maxFileBytes: Math.max(0, Number(settings.maxAttachmentMb) || 0) * 1024 * 1024,
     excludedFolders: settings.excludedFolders,
@@ -125,6 +142,8 @@ export async function runFullCapture(root, options = {}) {
     force,
     signal,
     onlyChatUuids,
+    since,
+    checkpoint,
     captureArtifacts: settings.captureArtifacts,
     captureAttachments: settings.captureAttachments,
     maxAttachmentBytes:
@@ -200,6 +219,20 @@ export async function runFullCapture(root, options = {}) {
     progress?.step("saltate");
   }
 
+  if (fullSync && firstSyncDoneAtStart && !chatStats.lists_failed) {
+    status("Pulizia chat non più sincronizzate…");
+    const swept = await sweepOrphanChats(root, index, orgId, {
+      listedUuids: chatStats.listedUuids || [],
+      signal,
+      log,
+      pauseGate,
+    });
+    deletionStats.moved += swept.moved.length;
+    deletionStats.moved_titles.push(...swept.moved);
+  } else if (fullSync) {
+    log("Pulizia chat saltata: primo sync, o elenchi non letti per intero.");
+  }
+
   // Documenti e file di progetto eliminati su Claude: stesso riepilogo.
   const docsDeleted = docsStats.deleted_titles || [];
   deletionStats.moved += docsDeleted.length;
@@ -235,7 +268,7 @@ export async function runFullCapture(root, options = {}) {
 
   status("Scrivo index.json…");
   index.updated_at = new Date().toISOString();
-  index.org_id = orgId;
+  if (fullSync) delete index.sync_completo;
   await writeJsonFile(root, INDEX_FILE, index);
   progress.step("index.json");
 
@@ -304,6 +337,11 @@ export async function runFullCapture(root, options = {}) {
     targeted,
     settings,
   };
+  } catch (err) {
+    // Interrotto o fallito: quello che è già su disco resta registrato.
+    await checkpoint.save().catch(() => {});
+    throw err;
+  }
 }
 
 export { createPauseController };

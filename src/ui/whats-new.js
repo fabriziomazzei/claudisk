@@ -15,6 +15,26 @@
 /** @type {WhatsNewRelease[]} */
 export const WHATS_NEW = [
   {
+    version: "1.10.0",
+    date: "2026-12-26",
+    title: {
+      en: "A sync that survives interruptions",
+      it: "Un sync che sopravvive alle interruzioni",
+    },
+    bullets: {
+      en: [
+        "Progress is saved every 30 seconds: an interrupted Full sync resumes where it stopped",
+        "The computer does not go to sleep on its own during a sync",
+        "After a Full sync, leftover Claude chats move to _deleted/. ChatGPT, Gemini and your own files are not touched",
+      ],
+      it: [
+        "I progressi si salvano ogni 30 secondi: un Sync completo interrotto riprende da dove era arrivato",
+        "Il PC non va in sospensione da solo durante un sync",
+        "Dopo un Sync completo, i resti di chat di Claude vanno in _deleted/. ChatGPT, Gemini e i tuoi file non vengono toccati",
+      ],
+    },
+  },
+  {
     version: "1.9.1",
     date: "2026-12-26",
     title: {

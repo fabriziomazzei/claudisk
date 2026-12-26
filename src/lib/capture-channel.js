@@ -20,6 +20,7 @@ import {
   removeFileAt,
   softDeleteRelativePath,
 } from "./fs-path.js";
+import { doneSince } from "./checkpoint.js";
 import { isStrictlyNewer } from "./index-store.js";
 import { claimedNames, removeStaleEntries } from "./index-names.js";
 import {
@@ -155,6 +156,8 @@ function pathAllocator(sections, prefix) {
  *   captureFiles: boolean,
  *   maxBytes: number,
  *   excludedFolders?: string,
+ *   since?: string,
+ *   checkpoint?: { tick: () => Promise<void> } | null,
  *   stats: any,
  *   log: (s: string) => void,
  *   pauseGate: () => Promise<void>,
@@ -212,7 +215,7 @@ export function folderBreakdown(files, limit = 8) {
 }
 
 async function captureFilesOf(root, index, project, opts, fail) {
-  const { folderName, force, signal, maxBytes, stats, log, pauseGate, progress } = opts;
+  const { folderName, force, signal, maxBytes, stats, log, pauseGate, progress, since, checkpoint } = opts;
   const channelId = project.channel_id;
   const { files, complete, skipped } = await listChannelFiles(channelId, {
     signal,
@@ -260,6 +263,7 @@ async function captureFilesOf(root, index, project, opts, fail) {
   for (const [i, file] of files.entries()) {
     throwIfAborted(signal);
     await pauseGate();
+    await checkpoint?.tick();
     if (i > 0) progress?.step(project.name);
     progress?.setDetail({
       kind: "file",
@@ -275,7 +279,10 @@ async function captureFilesOf(root, index, project, opts, fail) {
     const size = file.size_bytes ?? null;
     const createdAt = file.created_at || null;
     const same = prev && prev.size === size && prev.created_at === createdAt;
-    if (!force && same && !(prev.testo && active)) {
+    const already =
+      doneSince(prev?.visto_il, since) &&
+      !(prev.testo && isStrictlyNewer(project.last_activity_at, prev.visto_il));
+    if (same && (already || (!force && !(prev.testo && active)))) {
       stats.files_skipped += 1;
       continue;
     }
@@ -347,7 +354,7 @@ async function captureFilesOf(root, index, project, opts, fail) {
 }
 
 async function captureMemoryOf(root, index, project, opts, fail) {
-  const { folderName, force, signal, stats, log, pauseGate } = opts;
+  const { folderName, force, signal, stats, log, pauseGate, since } = opts;
   const { items, complete } = await listChannelMemories(project.channel_id, signal);
   if (!index.channel_memory || typeof index.channel_memory !== "object") {
     index.channel_memory = {};
@@ -375,7 +382,7 @@ async function captureMemoryOf(root, index, project, opts, fail) {
     const id = idOf(item);
     const prev = section[id];
     const version = item.content_sha256 || item.updated_at || null;
-    if (!force && prev && version && prev.versione === version) continue;
+    if ((!force || doneSince(prev?.visto_il, since)) && prev && version && prev.versione === version) continue;
     const title = item.path || `${id}.md`;
     try {
       await gap(signal);

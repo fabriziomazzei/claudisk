@@ -1336,6 +1336,8 @@ async function executeCapture(opts = {}) {
   progressWrap.dataset.paused = "false";
 
   const startedAt = Date.now();
+  // Evita la sospensione automatica del PC mentre il sync lavora.
+  chrome.power?.requestKeepAwake("system");
 
   try {
     const result = await runFullCapture(directoryHandle, {
@@ -1424,6 +1426,7 @@ async function executeCapture(opts = {}) {
       showToast(tr("Capture error.", "Errore durante la cattura."), "err");
     }
   } finally {
+    chrome.power?.releaseKeepAwake();
     closePageTab().catch(() => {});
     activeAbort = null;
     activePause = null;
