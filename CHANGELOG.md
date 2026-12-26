@@ -2,7 +2,7 @@
 
 All notable changes to ClauDisk are documented here.
 
-## [Unreleased]
+## [1.5.0] - 2026-12-26
 
 ### Added
 - Sync and dry-run stop if the active Claude account or workspace is not the one the folder belongs to. Before, every chat looked deleted and could be moved to `_deleted/`.

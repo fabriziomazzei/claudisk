@@ -15,6 +15,28 @@
 /** @type {WhatsNewRelease[]} */
 export const WHATS_NEW = [
   {
+    version: "1.5.0",
+    date: "2026-12-26",
+    title: {
+      en: "A safer sync",
+      it: "Un sync più sicuro",
+    },
+    bullets: {
+      en: [
+        "Sync stops if the active Claude account or workspace is not the one the folder belongs to",
+        "An empty reply from Claude no longer overwrites a good chat, and projects that fail to download are retried",
+        "Docs deleted on Claude move to _deleted/; docs with the same name no longer overwrite each other",
+        "Code artifacts include later edits. Run a Full sync once to fix chats already saved",
+      ],
+      it: [
+        "Il sync si ferma se l'account o lo spazio Claude attivo non è quello della cartella",
+        "Una risposta vuota di Claude non sovrascrive più una chat buona, e i progetti non scaricati vengono riprovati",
+        "I documenti eliminati su Claude vanno in _deleted/; quelli omonimi non si sovrascrivono più",
+        "Gli artefatti di codice includono le modifiche successive. Fai un Sync completo una volta per sistemare le chat già salvate",
+      ],
+    },
+  },
+  {
     version: "1.4.0",
     date: "2026-12-20",
     title: {
