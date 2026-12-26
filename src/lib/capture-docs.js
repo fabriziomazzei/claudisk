@@ -248,6 +248,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
           stats,
           log,
           pauseGate,
+          progress,
         });
         if (ok && captureProjectFiles) {
           projectsIndex[projectId].contenuti_visti_il =

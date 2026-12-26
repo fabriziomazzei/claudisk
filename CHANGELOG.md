@@ -2,6 +2,15 @@
 
 All notable changes to ClauDisk are documented here.
 
+## [1.8.0] - 2026-12-26
+
+### Added
+- Progress shows the file being processed in channel projects, with file count and size, and each file moves the bar.
+- The log lists the folders with the most files for projects with more than 100 files.
+
+### Changed
+- Channel projects skip dependencies and caches (`node_modules`, `.git`, `__pycache__`, `.venv`, `.next` and similar). Copies already saved move to `_deleted/`.
+
 ## [1.7.1] - 2026-12-26
 
 ### Fixed

@@ -5,7 +5,7 @@
 
 import { claudeFetchJson, claudeFetchBytes, gap, throwIfAborted } from "./api.js";
 
-const PAGE_LIMIT = 50;
+const PAGE_LIMIT = 500;
 const MAX_FOLDERS = 2000;
 
 function postJson(path, body, signal) {
@@ -30,20 +30,45 @@ export async function fetchChannelInstructions(channelId, signal) {
   return typeof value === "string" ? value : null;
 }
 
+/** Dipendenze e cache: si rigenerano, non sono contenuti del progetto. */
+const SKIP_DIRS = new Set([
+  "node_modules",
+  ".git",
+  "__pycache__",
+  ".venv",
+  "venv",
+  "site-packages",
+  ".next",
+  ".turbo",
+  ".cache",
+  ".parcel-cache",
+  ".pytest_cache",
+  ".mypy_cache",
+  ".ruff_cache",
+  ".ipynb_checkpoints",
+]);
+const SKIP_FILES = /^(\.ds_store|thumbs\.db|desktop\.ini|.*\.pyc)$/;
+
+export function isJunkPath(path, isDirectory) {
+  const name = String(path).split("/").filter(Boolean).pop()?.toLowerCase() || "";
+  return isDirectory ? SKIP_DIRS.has(name) : SKIP_FILES.test(name);
+}
+
 /**
- * Tutti i file del canale, cartella per cartella.
+ * Tutti i file del canale, cartella per cartella, senza dipendenze e cache.
  * `complete` è true solo se ogni cartella è stata letta fino in fondo.
  * Un errore sulla radice viene rilanciato; sulle sottocartelle passa a onError.
  * @param {string} channelId
- * @param {{ signal?: AbortSignal, pauseGate?: () => Promise<void>, onError?: (path: string, err: any) => void }} [opts]
- * @returns {Promise<{ files: any[], complete: boolean }>}
+ * @param {{ signal?: AbortSignal, pauseGate?: () => Promise<void>, onError?: (path: string, err: any) => void, onProgress?: (files: number, folders: number) => void }} [opts]
+ * @returns {Promise<{ files: any[], complete: boolean, skipped: string[] }>}
  */
 export async function listChannelFiles(channelId, opts = {}) {
-  const { signal, pauseGate = async () => {}, onError = () => {} } = opts;
+  const { signal, pauseGate = async () => {}, onError = () => {}, onProgress = () => {} } = opts;
   const files = new Map();
   const seen = new Set([""]);
   const queue = [""];
   let complete = true;
+  const skipped = new Set();
 
   while (queue.length) {
     const folder = queue.shift();
@@ -67,7 +92,10 @@ export async function listChannelFiles(channelId, opts = {}) {
           const path = folder && !raw.startsWith(`${folder.replace(/\/$/, "")}/`)
             ? `${folder.replace(/\/$/, "")}/${raw.replace(/^\//, "")}`
             : raw;
-          if (entry.is_directory) {
+          if (isJunkPath(path, Boolean(entry.is_directory))) {
+            if (!skipped.has(path)) fresh += 1;
+            skipped.add(path);
+          } else if (entry.is_directory) {
             if (seen.has(path)) continue;
             seen.add(path);
             fresh += 1;
@@ -79,6 +107,7 @@ export async function listChannelFiles(channelId, opts = {}) {
           }
         }
 
+        onProgress(files.size, seen.size);
         const next = body.cursor || "";
         if (!next) break;
         if (!fresh || next === cursor || page >= PAGE_LIMIT) {
@@ -94,7 +123,7 @@ export async function listChannelFiles(channelId, opts = {}) {
     }
   }
 
-  return { files: [...files.values()], complete };
+  return { files: [...files.values()], complete, skipped: [...skipped] };
 }
 
 /**

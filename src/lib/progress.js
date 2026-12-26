@@ -8,6 +8,8 @@ export function createProgressBus(onProgress = () => {}) {
   let total = 0;
   let phase = "start";
   let label = "";
+  /** @type {object | null} avanzamento dentro il pezzo corrente (file di un progetto) */
+  let detail = null;
 
   function emit() {
     onProgress({
@@ -15,6 +17,7 @@ export function createProgressBus(onProgress = () => {}) {
       current: done,
       total: Math.max(total, 1),
       label,
+      detail,
     });
   }
 
@@ -22,7 +25,18 @@ export function createProgressBus(onProgress = () => {}) {
     /** Aggiunge unità di lavoro a una fase (non azzera current). */
     beginPhase(nextPhase, units, nextLabel = "") {
       phase = nextPhase;
+      detail = null;
       total += Math.max(0, units | 0);
+      if (nextLabel) label = nextLabel;
+      emit();
+    },
+    /** Lavoro scoperto dentro una fase già iniziata (es. i file di un canale). */
+    addUnits(units) {
+      total += Math.max(0, units | 0);
+      emit();
+    },
+    setDetail(nextDetail, nextLabel) {
+      detail = nextDetail;
       if (nextLabel) label = nextLabel;
       emit();
     },
@@ -39,6 +53,7 @@ export function createProgressBus(onProgress = () => {}) {
     },
     complete(nextLabel = "Completato") {
       phase = "done";
+      detail = null;
       label = nextLabel;
       if (done < total) done = total;
       if (total < 1) total = 1;

@@ -15,6 +15,24 @@
 /** @type {WhatsNewRelease[]} */
 export const WHATS_NEW = [
   {
+    version: "1.8.0",
+    date: "2026-12-26",
+    title: {
+      en: "See what is being copied",
+      it: "Vedi cosa sta copiando",
+    },
+    bullets: {
+      en: [
+        "During a sync you see the current file, how many are left and how much has been copied",
+        "Dependencies and caches such as node_modules are no longer copied from projects",
+      ],
+      it: [
+        "Durante il sync vedi il file in corso, quanti ne mancano e quanto è già stato copiato",
+        "Dipendenze e cache come node_modules non vengono più copiate dai progetti",
+      ],
+    },
+  },
+  {
     version: "1.7.1",
     date: "2026-12-26",
     title: {

@@ -145,6 +145,7 @@ function pathAllocator(sections, prefix) {
  *   stats: any,
  *   log: (s: string) => void,
  *   pauseGate: () => Promise<void>,
+ *   progress?: any,
  * }} opts
  * @returns {Promise<boolean>} true se tutto è stato letto
  */
@@ -180,15 +181,40 @@ export async function captureChannelContent(root, index, project, opts) {
   return ok;
 }
 
+/** Le cartelle con più file, per capire cosa pesa: "a: 10 file, 2.0 MB". */
+export function folderBreakdown(files, limit = 8) {
+  const groups = new Map();
+  for (const file of files) {
+    const parts = file.path.split("/").filter(Boolean);
+    const folder = parts.slice(0, -1).slice(0, 2).join("/") || "(radice)";
+    const g = groups.get(folder) || { count: 0, bytes: 0 };
+    g.count += 1;
+    g.bytes += Number(file.size_bytes) || 0;
+    groups.set(folder, g);
+  }
+  return [...groups]
+    .sort((a, b) => b[1].count - a[1].count)
+    .slice(0, limit)
+    .map(([name, g]) => `${name}: ${g.count} file, ${(g.bytes / 1048576).toFixed(1)} MB`);
+}
+
 async function captureFilesOf(root, index, project, opts, fail) {
-  const { folderName, force, signal, maxBytes, stats, log, pauseGate } = opts;
+  const { folderName, force, signal, maxBytes, stats, log, pauseGate, progress } = opts;
   const channelId = project.channel_id;
-  const { files, complete } = await listChannelFiles(channelId, {
+  const { files, complete, skipped } = await listChannelFiles(channelId, {
     signal,
     pauseGate,
     onError: (path, err) => fail(`${project.name}: ${path}`, err),
+    onProgress: (found, folders) =>
+      progress?.setDetail({ kind: "listing", files: found, folders }, project.name),
   });
   log(`File del canale ${project.name}: ${files.length}${complete ? "" : " (elenco parziale)"}`);
+  if (skipped.length) {
+    log(`Esclusi da ${project.name} (dipendenze e cache): ${skipped.slice(0, 5).join(", ")}${skipped.length > 5 ? ` e altri ${skipped.length - 5}` : ""}`);
+  }
+  if (files.length > 100) {
+    log(`Cartelle con più file in ${project.name}: ${folderBreakdown(files).join(" | ")}`);
+  }
 
   const filesIndex = index.files;
   const sections = [index.docs, filesIndex];
@@ -213,9 +239,23 @@ async function captureFilesOf(root, index, project, opts, fail) {
   const pathFor = pathAllocator(sections, `${folderName}/knowledge/`);
   const unique = uniqueNames(files.map((f) => f.path));
 
-  for (const file of files) {
+  const totalBytes = files.reduce((sum, f) => sum + (Number(f.size_bytes) || 0), 0);
+  let doneBytes = 0;
+  progress?.addUnits(files.length);
+
+  for (const [i, file] of files.entries()) {
     throwIfAborted(signal);
     await pauseGate();
+    if (i > 0) progress?.step(project.name);
+    progress?.setDetail({
+      kind: "file",
+      path: file.path,
+      index: i + 1,
+      files: files.length,
+      bytes: doneBytes,
+      totalBytes,
+    });
+    doneBytes += Number(file.size_bytes) || 0;
     const key = keyOf(file);
     const prev = filesIndex[key];
     const size = file.size_bytes ?? null;
@@ -270,6 +310,8 @@ async function captureFilesOf(root, index, project, opts, fail) {
       fail(file.path, err, "project-file");
     }
   }
+  if (files.length) progress?.step(project.name);
+  progress?.setDetail(null);
 }
 
 async function captureMemoryOf(root, index, project, opts, fail) {

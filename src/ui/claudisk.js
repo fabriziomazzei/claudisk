@@ -70,6 +70,7 @@ const progressLabel = document.getElementById("progress-label");
 const progressEta = document.getElementById("progress-eta");
 const progressFill = document.getElementById("progress-fill");
 const progressCount = document.getElementById("progress-count");
+const progressDetail = document.getElementById("progress-detail");
 
 const planPanel = document.getElementById("plan-panel");
 const planKind = document.getElementById("plan-kind");
@@ -317,6 +318,9 @@ function flushProgress() {
   progressFill.style.width = `${pct}%`;
   progressLabel.textContent = p.label || p.phase || "In corso…";
   progressCount.textContent = `${current} / ${total} · ${pct}%`;
+  const detail = progressDetailText(p.detail);
+  progressDetail.textContent = detail;
+  progressDetail.hidden = !detail;
 
   const now = Date.now();
   if (!progressStartedAt) progressStartedAt = now;
@@ -337,6 +341,29 @@ function flushProgress() {
     etaText = "quasi fatto";
   }
   progressEta.textContent = etaText;
+}
+
+/** Cosa sta succedendo dentro il progetto corrente. */
+function progressDetailText(d) {
+  if (d?.kind === "listing") {
+    return tr(
+      `Listing files: ${d.files} found in ${d.folders} folders`,
+      `Elenco i file: ${d.files} trovati in ${d.folders} cartelle`,
+    );
+  }
+  if (d?.kind === "file") {
+    const size = d.totalBytes
+      ? tr(
+          ` · ${formatBytes(d.bytes)} of ${formatBytes(d.totalBytes)}`,
+          ` · ${formatBytes(d.bytes)} di ${formatBytes(d.totalBytes)}`,
+        )
+      : "";
+    return (
+      tr(`File ${d.index} of ${d.files}`, `File ${d.index} di ${d.files}`) +
+      `${size} · ${d.path}`
+    );
+  }
+  return "";
 }
 
 function formatDuration(ms) {

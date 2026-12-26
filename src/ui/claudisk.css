@@ -526,6 +526,13 @@ body {
   flex-shrink: 0;
 }
 
+.progress-detail {
+  margin-top: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
 .progress-track {
   height: 8px;
   border-radius: 999px;
