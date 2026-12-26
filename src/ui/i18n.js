@@ -140,6 +140,9 @@ export const MESSAGES = {
     "settings.excludedFolders": "Project folders to skip",
     "settings.excludedFoldersHint":
       "Comma separated, for example build/work. Applies at any level in channel projects. Copies already saved move to _deleted/.",
+    "settings.excludedExtensions": "File types to skip",
+    "settings.excludedExtensionsHint":
+      "Comma separated, for example mp4, zip, ttf. Applies to project files and chat attachments. Copies already saved move to _deleted/ with a Full sync.",
     "settings.projectFiles": "Files uploaded to projects",
     "settings.projectFilesHint":
       "PDFs and other files in knowledge/ (not inline text docs).",
@@ -348,6 +351,9 @@ export const MESSAGES = {
     "settings.excludedFolders": "Cartelle dei progetti da saltare",
     "settings.excludedFoldersHint":
       "Separate da virgola, per esempio build/work. Vale a qualsiasi livello nei progetti su canale. Le copie già salvate vanno in _deleted/.",
+    "settings.excludedExtensions": "Tipi di file da saltare",
+    "settings.excludedExtensionsHint":
+      "Separati da virgola, per esempio mp4, zip, ttf. Vale per file dei progetti e allegati delle chat. Le copie già salvate vanno in _deleted/ con un Sync completo.",
     "settings.projectFiles": "File caricati nei progetti",
     "settings.projectFilesHint":
       "PDF e altri file in knowledge/ (non i documenti testo già inline).",

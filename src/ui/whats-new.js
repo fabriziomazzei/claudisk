@@ -15,6 +15,18 @@
 /** @type {WhatsNewRelease[]} */
 export const WHATS_NEW = [
   {
+    version: "1.12.0",
+    date: "2026-12-26",
+    title: {
+      en: "Skip file types",
+      it: "Salta i tipi di file che non ti servono",
+    },
+    bullets: {
+      en: ["New option in Capture: file types to skip, such as videos, archives and fonts"],
+      it: ["Nuova opzione in Cattura: tipi di file da saltare, per esempio video, archivi e font"],
+    },
+  },
+  {
     version: "1.11.0",
     date: "2026-12-26",
     title: {

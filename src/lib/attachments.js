@@ -5,10 +5,12 @@
 import {
   sanitizeFileName,
   ensureExtension,
+  extensionMatcher,
   shortenFileName,
   uniquifyFileName,
 } from "./names.js";
 import { ensureDir, writeTextFile, writeBinaryFile } from "./fs-write.js";
+import { softDeleteRelativePath } from "./fs-path.js";
 import {
   fetchBinaryFromCandidates,
   resolveAttachmentDownloadUrls,
@@ -26,6 +28,7 @@ import { gap, throwIfAborted } from "./api.js";
  *   force?: boolean,
  *   stubOnly?: boolean,
  *   maxAttachmentBytes?: number,
+ *   excludedExtensions?: string,
  *   index: any,
  *   signal?: AbortSignal,
  *   onLog?: (s: string) => void,
@@ -40,6 +43,7 @@ export async function captureMessageAttachments(conversation, branch, opts) {
     force = false,
     stubOnly = false,
     maxAttachmentBytes = 0,
+    excludedExtensions = "",
     index,
     signal,
     onLog = () => {},
@@ -49,6 +53,7 @@ export async function captureMessageAttachments(conversation, branch, opts) {
     index.attachments = {};
   }
   const attIndex = index.attachments;
+  const isExcluded = extensionMatcher(excludedExtensions);
 
   /** Senza href: allegato citato ma non scaricato, con il motivo. */
   /** @type {{ name: string, href?: string, note?: string, messageUuid: string }[]} */
@@ -103,6 +108,23 @@ export async function captureMessageAttachments(conversation, branch, opts) {
       const indexKey = `${chatUuid}:${id}`;
       const prev = attIndex[indexKey];
       const createdAt = raw.created_at || null;
+
+      if (isExcluded(displayName)) {
+        // Una copia salvata prima dell'esclusione va in _deleted/.
+        if (prev?.percorso && !prev.stub) {
+          await softDeleteRelativePath(root, prev.percorso).catch((err) => {
+            if (!String(err?.message).startsWith("Origine assente")) throw err;
+          });
+        }
+        delete attIndex[indexKey];
+        stats.attachments_skipped += 1;
+        links.push({
+          name: displayName,
+          note: "tipo di file escluso",
+          messageUuid: msg.uuid,
+        });
+        continue;
+      }
       const relativePath = `${projectFolder}/attachments/${chatUuid}/`;
 
       const urls = raw.download

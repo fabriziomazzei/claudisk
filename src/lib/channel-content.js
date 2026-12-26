@@ -73,7 +73,7 @@ export function folderMatcher(value) {
  * `complete` è true solo se ogni cartella è stata letta fino in fondo.
  * Un errore sulla radice viene rilanciato; sulle sottocartelle passa a onError.
  * @param {string} channelId
- * @param {{ signal?: AbortSignal, pauseGate?: () => Promise<void>, isExcluded?: (path: string) => boolean, onError?: (path: string, err: any) => void, onProgress?: (files: number, folders: number) => void }} [opts]
+ * @param {{ signal?: AbortSignal, pauseGate?: () => Promise<void>, isExcluded?: (path: string, isDirectory: boolean) => boolean, onError?: (path: string, err: any) => void, onProgress?: (files: number, folders: number) => void }} [opts]
  * @returns {Promise<{ files: any[], complete: boolean, skipped: string[] }>}
  */
 export async function listChannelFiles(channelId, opts = {}) {
@@ -113,7 +113,7 @@ export async function listChannelFiles(channelId, opts = {}) {
             ? `${folder.replace(/\/$/, "")}/${raw.replace(/^\//, "")}`
             : raw;
           const isDir = Boolean(entry.is_directory);
-          if (isJunkPath(path, isDir) || (isDir && isExcluded(path))) {
+          if (isJunkPath(path, isDir) || isExcluded(path, isDir)) {
             if (!skipped.has(path)) fresh += 1;
             skipped.add(path);
           } else if (entry.is_directory) {

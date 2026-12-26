@@ -25,6 +25,7 @@ import { isStrictlyNewer } from "./index-store.js";
 import { claimedNames, removeStaleEntries } from "./index-names.js";
 import {
   ensureExtension,
+  extensionMatcher,
   sanitizeFileName,
   sha256Hex,
   uniquifyFileName,
@@ -156,6 +157,7 @@ function pathAllocator(sections, prefix) {
  *   captureFiles: boolean,
  *   maxBytes: number,
  *   excludedFolders?: string,
+ *   excludedExtensions?: string,
  *   since?: string,
  *   checkpoint?: { tick: () => Promise<void> } | null,
  *   stats: any,
@@ -217,17 +219,19 @@ export function folderBreakdown(files, limit = 8) {
 async function captureFilesOf(root, index, project, opts, fail) {
   const { folderName, force, signal, maxBytes, stats, log, pauseGate, progress, since, checkpoint } = opts;
   const channelId = project.channel_id;
+  const inFolder = folderMatcher(opts.excludedFolders);
+  const hasExtension = extensionMatcher(opts.excludedExtensions);
   const { files, complete, skipped } = await listChannelFiles(channelId, {
     signal,
     pauseGate,
-    isExcluded: folderMatcher(opts.excludedFolders),
+    isExcluded: (path, isDir) => (isDir ? inFolder(path) : hasExtension(path)),
     onError: (path, err) => fail(`${project.name}: ${path}`, err),
     onProgress: (found, folders) =>
       progress?.setDetail({ kind: "listing", files: found, folders }, project.name),
   });
   log(`File del canale ${project.name}: ${files.length}${complete ? "" : " (elenco parziale)"}`);
   if (skipped.length) {
-    log(`Esclusi da ${project.name} (cartelle escluse, dipendenze e cache): ${skipped.slice(0, 5).join(", ")}${skipped.length > 5 ? ` e altri ${skipped.length - 5}` : ""}`);
+    log(`Esclusi da ${project.name} (impostazioni, dipendenze e cache): ${skipped.slice(0, 5).join(", ")}${skipped.length > 5 ? ` e altri ${skipped.length - 5}` : ""}`);
   }
   if (files.length > 100) {
     log(`Cartelle con più file in ${project.name}: ${folderBreakdown(files).join(" | ")}`);

@@ -2,6 +2,11 @@
 
 All notable changes to ClauDisk are documented here.
 
+## [1.12.0] - 2026-12-26
+
+### Added
+- Settings, Capture: "File types to skip", for project files and chat attachments. Empty by default. Copies already saved move to `_deleted/` with a Full sync, and chats still mention the skipped attachment.
+
 ## [1.11.0] - 2026-12-26
 
 ### Added

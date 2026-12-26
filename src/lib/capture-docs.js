@@ -13,6 +13,7 @@ import {
 import {
   sanitizeFileName,
   ensureExtension,
+  extensionMatcher,
   uniquifyFileName,
   sha256Hex,
   buildProgettoMarkdown,
@@ -50,6 +51,7 @@ import {
  *   captureProjectFiles?: boolean,
  *   maxFileBytes?: number,
  *   excludedFolders?: string,
+ *   excludedExtensions?: string,
  *   since?: string,
  *   checkpoint?: { tick: () => Promise<void> } | null,
  *   saveRawJson?: boolean,
@@ -67,6 +69,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
     captureProjectFiles = true,
     maxFileBytes = 0,
     excludedFolders = "",
+    excludedExtensions = "",
     since = "",
     checkpoint = null,
     saveRawJson = false,
@@ -252,6 +255,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
           captureFiles: captureProjectFiles,
           maxBytes: maxFileBytes,
           excludedFolders,
+          excludedExtensions,
           since,
           checkpoint,
           stats,
@@ -367,8 +371,13 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
         log(`[${i + 1}/${projects.length}] File progetto saltati (impostazione off)`);
       } else {
       await gap(signal);
-      const { items: projectFiles, complete: filesComplete } =
-        await fetchProjectFiles(orgId, projectId, signal);
+      const { items: allFiles, complete: filesComplete } = await fetchProjectFiles(
+        orgId,
+        projectId,
+        signal,
+      );
+      const isExcludedFile = extensionMatcher(excludedExtensions);
+      const projectFiles = allFiles.filter((f) => !isExcludedFile(f?.file_name));
       if (rawDir) await writeJsonFile(rawDir, `files-${projectId}.json`, projectFiles);
 
       if (filesComplete) {

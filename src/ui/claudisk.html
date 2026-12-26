@@ -333,6 +333,13 @@
                 <p class="settings-hint tight" data-i18n="settings.excludedFoldersHint">
                   Comma separated, for example build/work. Applies at any level in channel projects. Copies already saved move to _deleted/.
                 </p>
+                <label class="select-row">
+                  <span class="field-label" data-i18n="settings.excludedExtensions">File types to skip</span>
+                  <input type="text" id="set-excluded-extensions" spellcheck="false" autocomplete="off" />
+                </label>
+                <p class="settings-hint tight" data-i18n="settings.excludedExtensionsHint">
+                  Comma separated, for example mp4, zip, ttf. Applies to project files and chat attachments. Copies already saved move to _deleted/ with a Full sync.
+                </p>
                 <label class="check">
                   <input type="checkbox" id="set-raw-json" />
                   <span data-i18n="settings.rawJson">Raw API JSON (_raw/ folder)</span>

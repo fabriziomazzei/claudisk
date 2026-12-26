@@ -13,7 +13,7 @@
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-c45c26?style=flat-square" alt="MIT" /></a>
   <a href="./manifest.json"><img src="https://img.shields.io/badge/Chrome%20%2F%20Edge-MV3-4285F4?style=flat-square" alt="Chrome / Edge MV3" /></a>
-  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.11.0-1a1a18?style=flat-square" alt="1.11.0" /></a>
+  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.12.0-1a1a18?style=flat-square" alt="1.12.0" /></a>
   <a href="https://claudisk-web.vercel.app"><img src="https://img.shields.io/badge/site-claudisk--web.vercel.app-000?style=flat-square" alt="Website" /></a>
 </p>
 
@@ -181,7 +181,7 @@ Works on **Chrome** and **Edge** (Chromium) with the same unpacked load - no cod
 5. Click the ClauDisk toolbar icon
 6. Connect a local folder and run **Update**
 
-Optional packaging: `npm run zip` → `dist/claudisk-1.11.0.zip`
+Optional packaging: `npm run zip` → `dist/claudisk-1.12.0.zip`
 
 Site: [claudisk-web.vercel.app](https://claudisk-web.vercel.app)
 

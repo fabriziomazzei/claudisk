@@ -13,6 +13,21 @@ export function sanitizeFileName(name) {
 }
 
 /**
+ * Estensioni escluse nelle impostazioni: "mp4, .zip" → funzione sul nome file.
+ * @param {string} value
+ * @returns {(fileName: string) => boolean}
+ */
+export function extensionMatcher(value) {
+  const set = new Set(
+    String(value || "").toLowerCase().split(/[\s,;]+/).map((x) => x.replace(/^[*.]+/, "")).filter(Boolean),
+  );
+  return (fileName) => {
+    const ext = String(fileName || "").match(/\.([A-Za-z0-9]{1,12})$/)?.[1];
+    return Boolean(ext) && set.has(ext.toLowerCase());
+  };
+}
+
+/**
  * Accorcia i nomi molto lunghi tenendo l'estensione. Windows rifiuta i percorsi
  * oltre 260 caratteri; un'impronta del nome intero evita collisioni.
  * @param {string} fileName

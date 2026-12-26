@@ -17,6 +17,7 @@
  *   deletedRetentionDays: number,
  *   maxAttachmentMb: number,
  *   excludedFolders: string,
+ *   excludedExtensions: string,
  *   locale: "en" | "it",
  *   onboardingDone: boolean,
  * }} MirrorSettings
@@ -47,6 +48,8 @@ export const DEFAULT_SETTINGS = {
   maxAttachmentMb: 25,
   /** Folders of channel projects not to copy, comma separated. Intermediate renders by default. */
   excludedFolders: "build/work, build/out/shots",
+  /** File types not to copy from projects and chat attachments, comma separated. */
+  excludedExtensions: "",
   locale: "en",
   onboardingDone: false,
 };
@@ -79,6 +82,7 @@ export async function saveSettings(patch) {
   next.deletedRetentionDays = clamp(Number(next.deletedRetentionDays), 0, 365, 30);
   next.maxAttachmentMb = clamp(Number(next.maxAttachmentMb), 0, 500, 25);
   next.excludedFolders = String(next.excludedFolders ?? "").trim().slice(0, 2000);
+  next.excludedExtensions = String(next.excludedExtensions ?? "").trim().slice(0, 2000);
   next.locale = next.locale === "it" ? "it" : "en";
   next.onboardingDone = Boolean(next.onboardingDone);
   await chrome.storage.local.set({ [SETTINGS_KEY]: next });

@@ -17,6 +17,7 @@ export function syncSignature(settings) {
     settings.captureProjectFiles,
     settings.maxAttachmentMb,
     settings.excludedFolders,
+    settings.excludedExtensions,
     settings.writeTags,
     settings.writeRelated,
     settings.saveRawJson,
