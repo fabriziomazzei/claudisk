@@ -66,3 +66,52 @@ export function claimedNames(sections, prefix) {
   }
   return { owner, collided };
 }
+
+/**
+ * Voci di documenti e file il cui file non è più sul disco: escono dall'indice
+ * e il loro progetto viene riletto, così ciò che è ancora su Claude torna.
+ * @param {FileSystemDirectoryHandle} root
+ * @param {any} index
+ * @param {(s: string) => void} log
+ * @returns {Promise<number>}
+ */
+export async function dropMissingFiles(root, index, log) {
+  /** @type {Map<string, Set<string> | null>} nomi dei file per cartella */
+  const folders = new Map();
+  const namesIn = async (folder) => {
+    if (!folders.has(folder)) {
+      let names = new Set();
+      try {
+        let dir = root;
+        for (const part of folder.split("/").filter(Boolean)) {
+          dir = await dir.getDirectoryHandle(part);
+        }
+        for await (const [name] of dir.entries()) names.add(name.toLowerCase());
+      } catch (err) {
+        // Solo "non esiste" vale come assenza: nel dubbio non si tocca nulla.
+        if (err?.name !== "NotFoundError") names = null;
+      }
+      folders.set(folder, names);
+    }
+    return folders.get(folder);
+  };
+
+  let dropped = 0;
+  for (const section of [index.docs, index.files, index.channel_memory || {}]) {
+    for (const [id, entry] of Object.entries(section)) {
+      if (!entry?.percorso) continue;
+      const cut = entry.percorso.lastIndexOf("/");
+      const names = await namesIn(entry.percorso.slice(0, cut));
+      if (!names || names.has(entry.percorso.slice(cut + 1).toLowerCase())) continue;
+      delete section[id];
+      const project = index.projects[entry.project_uuid];
+      if (project) {
+        project.updated_at = null;
+        project.contenuti_firma = null;
+      }
+      dropped += 1;
+      log(`Assente dal disco, tolto dall'indice e da riscaricare se è ancora su Claude: ${entry.percorso}`);
+    }
+  }
+  return dropped;
+}

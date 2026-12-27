@@ -24,6 +24,7 @@ import {
   mergeListedItems,
   summarizeThreadsAgainstIndex,
   channelIdOf,
+  projectsWithThreadActivity,
   unlistedThreadItems,
 } from "./channel-threads.js";
 
@@ -145,7 +146,13 @@ export async function planCapture(root, options = {}) {
   }
 
   onStatus("Elenco i thread dei canali…");
-  const channelThreads = await listChannelThreadItems(projects, {
+  const threadProjects = force ? projects : projectsWithThreadActivity(projects, index);
+  if (threadProjects.length < projects.length) {
+    log(
+      `Thread: salto ${projects.length - threadProjects.length} progetti senza attività dall'ultimo sync.`,
+    );
+  }
+  const channelThreads = await listChannelThreadItems(threadProjects, {
     signal,
     onError: (project, err) => {
       const label = project?.name || project?.uuid || "?";

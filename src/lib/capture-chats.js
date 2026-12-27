@@ -31,6 +31,7 @@ import {
   summarizeThreadsAgainstIndex,
   channelIdOf,
   cmsgId,
+  projectsWithThreadActivity,
   unlistedThreadItems,
 } from "./channel-threads.js";
 import {
@@ -178,7 +179,15 @@ export async function captureConversations(root, index, orgId, options = {}) {
   }
 
   log("Elenco i thread dei canali…");
-  const channelThreads = await listChannelThreadItems(projectsForChats, {
+  const threadProjects = force
+    ? projectsForChats
+    : projectsWithThreadActivity(projectsForChats, index);
+  if (threadProjects.length < projectsForChats.length) {
+    log(
+      `Thread: salto ${projectsForChats.length - threadProjects.length} progetti senza attività dall'ultimo sync.`,
+    );
+  }
+  const channelThreads = await listChannelThreadItems(threadProjects, {
     signal,
     onError: (project, err) => {
       const label = project?.name || project?.uuid || "?";
@@ -259,6 +268,8 @@ export async function captureConversations(root, index, orgId, options = {}) {
   );
 
   let fetched = 0;
+  /** Canali con un thread non riuscito: da rileggere la prossima volta. */
+  const failedChannels = new Set();
 
   /** Allegati per canale, letti una volta sola: thread → allegati. */
   const attachmentsByChannel = new Map();
@@ -358,6 +369,7 @@ export async function captureConversations(root, index, orgId, options = {}) {
         ? await threadAttachments(item.channel_id)
         : null;
       if (attached?.error) {
+        failedChannels.add(item.channel_id);
         // Il testo si salva comunque; "Riprova" ricattura questo thread.
         stats.errors.push({
           kind: "chat",
@@ -562,6 +574,7 @@ export async function captureConversations(root, index, orgId, options = {}) {
         fetched += 1;
         continue;
       }
+      if (item.channel_id) failedChannels.add(item.channel_id);
       console.error("[capture-chats]", message);
       stats.errors.push({
         kind: "chat",
@@ -574,6 +587,15 @@ export async function captureConversations(root, index, orgId, options = {}) {
     } finally {
       progress?.step(displayTitle);
       await checkpoint?.tick();
+    }
+  }
+
+  if (onlyChatUuids == null) {
+    for (const project of channelThreads.complete) {
+      const entry = index.projects[project.uuid];
+      if (entry && !failedChannels.has(channelIdOf(project))) {
+        entry.thread_visti_il = project.last_activity_at || null;
+      }
     }
   }
 

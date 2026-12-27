@@ -15,6 +15,24 @@
 /** @type {WhatsNewRelease[]} */
 export const WHATS_NEW = [
   {
+    version: "1.14.0",
+    date: "2026-12-27",
+    title: {
+      en: "Faster updates",
+      it: "Aggiornamenti più veloci",
+    },
+    bullets: {
+      en: [
+        "Update skips projects with no activity since the last sync. The first one still reads everything once",
+        "Project files missing on disk are found and downloaded again, if they are still on Claude",
+      ],
+      it: [
+        "Aggiorna salta i progetti senza attività dall'ultimo sync. Il primo rilegge ancora tutto una volta",
+        "I file di progetto spariti dal disco vengono trovati e riscaricati, se sono ancora su Claude",
+      ],
+    },
+  },
+  {
     version: "1.13.1",
     date: "2026-12-26",
     title: {

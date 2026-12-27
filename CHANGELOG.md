@@ -2,6 +2,14 @@
 
 All notable changes to ClauDisk are documented here.
 
+## [1.14.0] - 2026-12-27
+
+### Fixed
+- Project docs and files listed in the index but missing on disk are dropped from the index and downloaded again if they are still on Claude. Before, "Check vault" kept reporting them and no update repaired them.
+
+### Changed
+- Update skips files, instructions, memory and conversations of channel projects with no activity since the last sync. The first Update after this version still reads everything once. A file added to a project without any activity is picked up at the next activity, or with a Full sync.
+
 ## [1.13.1] - 2026-12-26
 
 ### Fixed

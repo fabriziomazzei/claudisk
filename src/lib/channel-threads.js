@@ -10,6 +10,24 @@ export function channelIdOf(project) {
   return project?.moved_to?.channel_tagged_id || project?.channel_id || null;
 }
 
+/**
+ * Nessuna attività nel progetto dopo l'ultima lettura riuscita.
+ * Senza una delle due date non si salta nulla.
+ * @param {any} project riga di listAllProjects
+ * @param {string | null | undefined} seenAt attività già letta
+ */
+export function channelIsIdle(project, seenAt) {
+  const last = project?.last_activity_at;
+  return Boolean(channelIdOf(project) && last && seenAt) && !isStrictlyNewer(last, seenAt);
+}
+
+/** Progetti di cui rileggere i thread in un aggiornamento normale. */
+export function projectsWithThreadActivity(projects, index) {
+  return projects.filter(
+    (p) => !channelIsIdle(p, index.projects?.[p?.uuid]?.thread_visti_il),
+  );
+}
+
 function threadTitle(item) {
   const sessions = Array.isArray(item?.bound_sessions) ? item.bound_sessions : [];
   const titled = sessions.find((s) => s?.title);
@@ -176,6 +194,8 @@ export async function listChannelThreadItems(projects, opts = {}) {
   /** @type {any[]} */
   const items = [];
   let failed = 0;
+  /** Progetti il cui elenco è stato letto per intero. */
+  const complete = [];
   let channels = 0;
   let shape = "";
 
@@ -194,6 +214,8 @@ export async function listChannelThreadItems(projects, opts = {}) {
       if (page.errors.length) {
         failed += 1;
         onError?.(project, page.errors[0]);
+      } else {
+        complete.push(project);
       }
     } catch (err) {
       if (err?.name === "AbortError") throw err;
@@ -217,7 +239,7 @@ export async function listChannelThreadItems(projects, opts = {}) {
     }
   }
 
-  return { items, failed, channels, shape };
+  return { items, failed, complete, channels, shape };
 }
 
 /**

@@ -12,6 +12,7 @@ import {
 import { loadIndex, assertSameOrg, INDEX_FILE } from "./index-store.js";
 import { writeJsonFile, readJsonFile } from "./fs-write.js";
 import { createCheckpoint, resumableSince, syncSignature } from "./checkpoint.js";
+import { dropMissingFiles } from "./index-names.js";
 import { sweepOrphanChats } from "./orphans.js";
 import { writeHealthProbe } from "./fs-store.js";
 import { captureProjectDocs } from "./capture-docs.js";
@@ -119,6 +120,8 @@ export async function runFullCapture(root, options = {}) {
   const checkpoint = createCheckpoint(root, index);
 
   try {
+  if (!targeted) await dropMissingFiles(root, index, log);
+
   const docsStats = await captureProjectDocs(root, index, orgId, {
     force,
     signal,
@@ -284,7 +287,8 @@ export async function runFullCapture(root, options = {}) {
     errCount > 0 &&
     docsStats.docs_written === 0 &&
     chatStats.conversations_captured === 0 &&
-    docsStats.projects === 0;
+    docsStats.projects === 0 &&
+    docsStats.projects_skipped === 0;
 
   const consecutiveFailures = captureFailed
     ? (prevHealth.consecutive_failures || 0) + 1

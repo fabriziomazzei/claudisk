@@ -31,7 +31,7 @@ import {
   channelCoverage,
 } from "./capture-channel.js";
 import { doneSince } from "./checkpoint.js";
-import { channelIdOf } from "./channel-threads.js";
+import { channelIdOf, channelIsIdle } from "./channel-threads.js";
 import { fetchChannelInstructions } from "./channel-content.js";
 import { isStrictlyNewer } from "./index-store.js";
 import {
@@ -157,6 +157,14 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
   };
 
   let hashDiagLeft = 3;
+  let idle = 0;
+  // Se cambiano queste impostazioni, i contenuti vanno riletti comunque.
+  const contentSignature = JSON.stringify([
+    captureProjectFiles,
+    maxFileBytes,
+    excludedFolders,
+    excludedExtensions,
+  ]);
   const rawDir = saveRawJson ? await ensureDir(root, "_raw") : null;
 
   for (let i = 0; i < projects.length; i += 1) {
@@ -167,6 +175,18 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
     const label = summary.name || projectId;
 
     try {
+      const known = projectsIndex[projectId];
+      if (
+        !force &&
+        known?.updated_at &&
+        known.contenuti_firma === contentSignature &&
+        channelIsIdle(summary, known.contenuti_visti_il) &&
+        !isStrictlyNewer(summary.updated_at, known.updated_at)
+      ) {
+        idle += 1;
+        stats.projects_skipped += 1;
+        continue;
+      }
       log(`[${i + 1}/${projects.length}] Meta: ${label}`);
       // Progetto nato come canale: /projects non lo conosce, si legge dal canale.
       const channelOnly = Boolean(summary.channel_only);
@@ -174,6 +194,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
       // I progetti vecchi spostati hanno anche un canale, più aggiornato.
       const channelId = channelIdOf(summary);
       let instructions = null;
+      let instructionsFailed = false;
       if (channelId) {
         try {
           await gap(signal);
@@ -181,6 +202,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
           if (instructions == null) log(`Istruzioni assenti nella risposta: ${label}`);
         } catch (err) {
           if (err?.name === "AbortError") throw err;
+          instructionsFailed = true;
           const message = err?.message || String(err);
           stats.errors.push({
             kind: "project",
@@ -242,7 +264,10 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
         updated_at: channelOnly || wouldSkip ? currentUpdated : null,
         visto_il: new Date().toISOString(),
         ...(channelId
-          ? { contenuti_visti_il: prevProject?.contenuti_visti_il || null }
+          ? {
+              contenuti_visti_il: prevProject?.contenuti_visti_il || null,
+              thread_visti_il: prevProject?.thread_visti_il || null,
+            }
           : {}),
       };
 
@@ -263,9 +288,10 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
           pauseGate,
           progress,
         });
-        if (ok && captureProjectFiles) {
+        if (ok && captureProjectFiles && !instructionsFailed) {
           projectsIndex[projectId].contenuti_visti_il =
             summary.last_activity_at || null;
+          projectsIndex[projectId].contenuti_firma = contentSignature;
         }
         if (channelOnly) {
           stats.projects += 1;
@@ -491,6 +517,7 @@ export async function captureProjectDocs(root, index, orgId, options = {}) {
     }
   }
 
+  if (idle) log(`Progetti senza attività dall'ultimo sync, saltati: ${idle}.`);
   log(
     `Docs: processati ${stats.projects}/${stats.projectCount}, saltati ${stats.projects_skipped}, ` +
       `docs scritti ${stats.docs_written}, invariati ${stats.docs_skipped}, ` +
