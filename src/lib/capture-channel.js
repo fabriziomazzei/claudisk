@@ -10,6 +10,7 @@ import {
   folderMatcher,
   listChannelFiles,
   openChannelFile,
+  parallelReads,
   listChannelMemories,
   fetchChannelMemory,
 } from "./channel-content.js";
@@ -40,6 +41,9 @@ export function safeRelativePath(path) {
   const dirs = parts.map((p) => (p.toLowerCase() === ".git" ? "git" : sanitizeFileName(p)));
   return [...dirs, name].join("/");
 }
+
+/** Byte scaricati in anticipo: con file grandi si resta sotto il timeout. */
+const MAX_AHEAD_BYTES = 20 * 1024 * 1024;
 
 const isChannelKey = (key) => String(key).startsWith("chan_");
 
@@ -229,7 +233,6 @@ async function captureFilesOf(root, index, project, opts, fail) {
     onProgress: (found, folders) =>
       progress?.setDetail({ kind: "listing", files: found, folders }, project.name),
   });
-  log(`File del canale ${project.name}: ${files.length}${complete ? "" : " (elenco parziale)"}`);
   if (skipped.length) {
     log(`Esclusi da ${project.name} (impostazioni, dipendenze e cache): ${skipped.slice(0, 5).join(", ")}${skipped.length > 5 ? ` e altri ${skipped.length - 5}` : ""}`);
   }
@@ -249,22 +252,61 @@ async function captureFilesOf(root, index, project, opts, fail) {
     );
   }
 
-  // L'elenco non dà la data di modifica: se il progetto ha avuto attività,
-  // i file di testo già noti vengono riletti e confrontati per hash.
-  const active =
-    !project.last_activity_at ||
-    isStrictlyNewer(
-      project.last_activity_at,
-      index.projects[project.uuid]?.contenuti_visti_il,
-    );
   const pathFor = pathAllocator(sections, `${folderName}/knowledge/`);
   const unique = uniqueNames(files.map((f) => f.path));
 
-  const totalBytes = files.reduce((sum, f) => sum + (Number(f.size_bytes) || 0), 0);
-  let doneBytes = 0;
-  progress?.addUnits(files.length);
+  // L'elenco non dà la data di modifica: si rilegge solo ciò che ha dimensione
+  // o data diverse. Una modifica che le lascia uguali la vede il Sync completo.
+  const isSame = (file, prev) =>
+    Boolean(prev) &&
+    prev.size === (file.size_bytes ?? null) &&
+    prev.created_at === (file.created_at || null);
+  const todo = files.filter((file) => {
+    const prev = filesIndex[keyOf(file)];
+    const already =
+      doneSince(prev?.visto_il, since) &&
+      !(prev.testo && isStrictlyNewer(project.last_activity_at, prev.visto_il));
+    if (isSame(file, prev) && (already || !force)) {
+      stats.files_skipped += 1;
+      return false;
+    }
+    if (maxBytes > 0 && Number(file.size_bytes) > maxBytes) {
+      stats.files_skipped += 1;
+      log(`File saltato (oltre ${Math.round(maxBytes / (1024 * 1024))} MB): ${file.path}`);
+      return false;
+    }
+    return true;
+  });
+  log(`File del canale ${project.name}: ${files.length}${complete ? "" : " (elenco parziale)"}, da scaricare ${todo.length}`);
 
-  for (const [i, file] of files.entries()) {
+  const sizeOf = (file) => Number(file.size_bytes) || 0;
+  const totalBytes = todo.reduce((sum, f) => sum + sizeOf(f), 0);
+  let doneBytes = 0;
+  let unseenEdits = 0;
+  progress?.addUnits(todo.length);
+
+  // Si scarica in anticipo, si scrive uno alla volta e in ordine.
+  const download = async (file) => {
+    await gap(signal);
+    return openChannelFile(channelId, file, signal);
+  };
+  /** @type {{ size: number, opened: Promise<any> }[]} */
+  const ahead = [];
+  let next = 0;
+  const fill = () => {
+    let bytes = ahead.reduce((sum, a) => sum + a.size, 0);
+    while (next < todo.length && ahead.length < parallelReads()) {
+      const size = sizeOf(todo[next]);
+      if (ahead.length && bytes + size > MAX_AHEAD_BYTES) break;
+      const opened = download(todo[next]);
+      opened.catch(() => {});
+      ahead.push({ size, opened });
+      bytes += size;
+      next += 1;
+    }
+  };
+
+  for (const [i, file] of todo.entries()) {
     throwIfAborted(signal);
     await pauseGate();
     await checkpoint?.tick();
@@ -273,34 +315,22 @@ async function captureFilesOf(root, index, project, opts, fail) {
       kind: "file",
       path: file.path,
       index: i + 1,
-      files: files.length,
+      files: todo.length,
       bytes: doneBytes,
       totalBytes,
     });
-    doneBytes += Number(file.size_bytes) || 0;
+    doneBytes += sizeOf(file);
     const key = keyOf(file);
     const prev = filesIndex[key];
     const size = file.size_bytes ?? null;
     const createdAt = file.created_at || null;
-    const same = prev && prev.size === size && prev.created_at === createdAt;
-    const already =
-      doneSince(prev?.visto_il, since) &&
-      !(prev.testo && isStrictlyNewer(project.last_activity_at, prev.visto_il));
-    if (same && (already || (!force && !(prev.testo && active)))) {
-      stats.files_skipped += 1;
-      continue;
-    }
-    if (maxBytes > 0 && Number(size) > maxBytes) {
-      stats.files_skipped += 1;
-      log(`File saltato (oltre ${Math.round(maxBytes / (1024 * 1024))} MB): ${file.path}`);
-      continue;
-    }
 
     try {
-      await gap(signal);
-      const opened = await openChannelFile(channelId, file, signal);
+      fill();
+      const opened = await ahead.shift().opened;
       const isText = "text" in opened;
       const hash = isText ? await sha256Hex(opened.text) : null;
+      if (prev?.hash && hash && prev.hash !== hash && isSame(file, prev)) unseenEdits += 1;
       const freed = await releaseLegacy(
         root,
         sections,
@@ -341,6 +371,9 @@ async function captureFilesOf(root, index, project, opts, fail) {
       fail(file.path, err, "project-file");
     }
   }
+  if (unseenEdits) {
+    log(`Modificati senza cambiare dimensione né data in ${project.name}: ${unseenEdits}`);
+  }
   // Anche i file non riletti possono avere un doppione vecchio da togliere.
   for (const { path, hash } of channelEntries(index, project.uuid)) {
     await releaseLegacy(
@@ -353,7 +386,7 @@ async function captureFilesOf(root, index, project, opts, fail) {
       log,
     );
   }
-  if (files.length) progress?.step(project.name);
+  if (todo.length) progress?.step(project.name);
   progress?.setDetail(null);
 }
 

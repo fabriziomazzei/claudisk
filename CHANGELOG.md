@@ -2,6 +2,16 @@
 
 All notable changes to ClauDisk are documented here.
 
+## [1.15.0] - 2026-12-28
+
+### Changed
+- In channel projects, Update downloads only files that are new or have a different size or date. Before, one message in a project was enough to re-read all its text files.
+- Folders and files of channel projects are read up to 10 at a time. If Claude limits the requests, ClauDisk waits and continues one at a time.
+- The progress line counts only the files to download, and the log says how many they are.
+
+### Known limits
+- Claude does not expose a modified date for channel files. A text edited without changing its size or date is picked up only by a Full sync, which logs how many it found.
+
 ## [1.14.0] - 2026-12-27
 
 ### Fixed

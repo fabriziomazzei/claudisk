@@ -15,6 +15,24 @@
 /** @type {WhatsNewRelease[]} */
 export const WHATS_NEW = [
   {
+    version: "1.15.0",
+    date: "2026-12-28",
+    title: {
+      en: "Only the files that changed",
+      it: "Solo i file cambiati",
+    },
+    bullets: {
+      en: [
+        "In projects, Update downloads only files that are new or have a different size or date, up to 10 at a time",
+        "A text edited without changing its size or date is picked up by a Full sync",
+      ],
+      it: [
+        "Nei progetti, Aggiorna scarica solo i file nuovi o con dimensione o data diverse, fino a 10 alla volta",
+        "Un testo modificato senza cambiare dimensione né data viene ripreso dal Sync completo",
+      ],
+    },
+  },
+  {
     version: "1.14.0",
     date: "2026-12-27",
     title: {

@@ -3,13 +3,36 @@
  * Solo lettura: anche i POST (files:list, files:open) non modificano nulla.
  */
 
-import { claudeFetchJson, claudeFetchBytes, gap, throwIfAborted } from "./api.js";
+import { claudeFetchJson, claudeFetchBytes, gap, sleep, throwIfAborted } from "./api.js";
 
 const PAGE_LIMIT = 500;
 const MAX_FOLDERS = 2000;
+const MAX_PARALLEL = 10;
+const RATE_LIMIT_WAIT_MS = 15_000;
 
-function postJson(path, body, signal) {
-  return claudeFetchJson(path, { signal, method: "POST", body, viaPage: true });
+let parallel = MAX_PARALLEL;
+/** Coda delle richieste da ripetere, una dopo l'altra. */
+let retries = Promise.resolve();
+
+/** Quante richieste di file tenere aperte insieme. */
+export const parallelReads = () => parallel;
+
+/** Se Claude limita le richieste (429), aspetta e prosegue una alla volta. */
+async function postJson(path, body, signal) {
+  const send = () => claudeFetchJson(path, { signal, method: "POST", body, viaPage: true });
+  try {
+    return await send();
+  } catch (err) {
+    if (err?.status !== 429) throw err;
+    parallel = 1;
+    const resumeAt = Date.now() + RATE_LIMIT_WAIT_MS;
+    const retry = retries.then(async () => {
+      await sleep(Math.max(0, resumeAt - Date.now()), signal);
+      return send();
+    });
+    retries = retry.catch(() => {});
+    return retry;
+  }
 }
 
 function base64ToBytes(value) {
@@ -69,7 +92,7 @@ export function folderMatcher(value) {
 }
 
 /**
- * Tutti i file del canale, cartella per cartella, senza dipendenze e cache.
+ * Tutti i file del canale, più cartelle insieme, senza dipendenze e cache.
  * `complete` è true solo se ogni cartella è stata letta fino in fondo.
  * Un errore sulla radice viene rilanciato; sulle sottocartelle passa a onError.
  * @param {string} channelId
@@ -89,9 +112,9 @@ export async function listChannelFiles(channelId, opts = {}) {
   const queue = [""];
   let complete = true;
   const skipped = new Set();
+  parallel = MAX_PARALLEL;
 
-  while (queue.length) {
-    const folder = queue.shift();
+  const readFolder = async (folder) => {
     try {
       let cursor = "";
       for (let page = 0; ; page += 1) {
@@ -142,6 +165,9 @@ export async function listChannelFiles(channelId, opts = {}) {
       complete = false;
       onError(folder, err);
     }
+  };
+  while (queue.length) {
+    await Promise.all(queue.splice(0, parallel).map(readFolder));
   }
 
   return { files: [...files.values()], complete, skipped: [...skipped] };
